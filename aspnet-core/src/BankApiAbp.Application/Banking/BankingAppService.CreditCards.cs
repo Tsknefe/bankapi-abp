@@ -4,12 +4,14 @@ using System.Linq;
 using System.Threading.Tasks;
 using BankApiAbp.Banking.Dtos;
 using BankApiAbp.Cards;
+using BankApiAbp.Entities;
 using BankApiAbp.Permissions;
 using BankApiAbp.Transactions;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Authorization;
+using Volo.Abp.Domain.Repositories;
 
 namespace BankApiAbp.Banking;
 
@@ -21,20 +23,16 @@ public partial class BankingAppService
         var userId = CurrentUserIdOrThrow();
 
         var cardNo = NormalizeCardNo(input.CardNo);
+        ValidateNewCard(cardNo, input.ExpireAt, input.Cvv);
         _ = await GetCustomerOwnedAsync(input.CustomerId);
 
-        var creditCardsQ = await _creditCards.GetQueryableAsync();
-        var customersQ = await _customers.GetQueryableAsync();
-
-        var cardExistsForUser = await AsyncExecuter.AnyAsync(
-            from cc in creditCardsQ
-            join c in customersQ on cc.CustomerId equals c.Id
-            where c.UserId == userId && cc.CardNo == cardNo
-            select cc.Id
-        );
-
-        if (cardExistsForUser)
+        if (await _creditCards.AnyAsync(x => x.CardNo == cardNo))
             throw new UserFriendlyException("Bu kredi kart numarası zaten mevcut.");
+
+        // Kredi limiti bankanın verdiği borçtur; müşteri kendi limitini belirleyemez.
+        var limit = await AuthorizationService.IsGrantedAsync(BankingPermissions.CreditCards.SetLimit)
+            ? input.Limit
+            : Math.Min(input.Limit, DefaultCreditCardLimit);
 
         var card = new CreditCard(
             GuidGenerator.Create(),
@@ -42,7 +40,7 @@ public partial class BankingAppService
             cardNo,
             input.ExpireAt,
             input.Cvv,
-            input.Limit
+            limit
         );
 
         await _creditCards.InsertAsync(card, autoSave: true);
@@ -60,7 +58,9 @@ public partial class BankingAppService
         var key = GetIdempotencyKeyOrThrow(operation);
 
         var cardNo = NormalizeCardNo(input.CardNo);
-        var requestHash = BuildRequestHash(cardNo, input.Amount, input.Description, input.Cvv);
+        var requestHash = BuildRequestHash(cardNo, input.Amount, input.Description);
+        // CVV bilerek hash'e katılmıyor: salt'sız SHA256 içinde 3-4 haneli CVV
+        // kaba kuvvetle geri bulunabilir ve idempotency tablosunda saklanır.
 
         var (isDuplicate, record) = await _idem.TryBeginAsync(userId, operation, key, requestHash);
 
@@ -91,7 +91,7 @@ public partial class BankingAppService
 
                 var now = Clock.Now;
                 lockedCard.EnsureUsable(now);
-                lockedCard.VerifyCvv(input.Cvv);
+                await CvvGuard.VerifyAsync(lockedCard.Id, () => lockedCard.VerifyCvv(input.Cvv));
 
                 lockedCard.Spend(input.Amount);
 
@@ -156,7 +156,7 @@ public partial class BankingAppService
             var now = Clock.Now;
 
             card.EnsureUsable(now);
-            card.VerifyCvv(input.Cvv);
+            await CvvGuard.VerifyAsync(card.Id, () => card.VerifyCvv(input.Cvv));
 
             await using var accountHandle = await _distributedLock.TryAcquireAsync(
                 $"account:{input.AccountId}",
@@ -195,14 +195,26 @@ public partial class BankingAppService
                 await _accounts.UpdateAsync(account, autoSave: true);
                 await _creditCards.UpdateAsync(lockedCard, autoSave: true);
 
+                var txId = GuidGenerator.Create();
+
                 await _tx.InsertAsync(new Transaction(
-                    GuidGenerator.Create(),
+                    txId,
                     TransactionType.CreditCardPayment,
                     input.Amount,
                     input.Description,
                     account.Id,
                     null,
                     lockedCard.Id
+                ), autoSave: true);
+
+                await _ledgerEntryRepository.InsertAsync(new LedgerEntry(
+                    GuidGenerator.Create(),
+                    txId,
+                    account.Id,
+                    LedgerDirection.Debit,
+                    input.Amount,
+                    account.Balance,
+                    input.Description ?? "Credit card payment"
                 ), autoSave: true);
             });
 
@@ -348,7 +360,7 @@ public partial class BankingAppService
             {
                 Id = cc.Id,
                 CustomerId = cc.CustomerId,
-                CardNo = cc.CardNo,
+                CardNo = MaskCardNo(cc.CardNo),
                 ExpireAt = cc.ExpireAt,
                 Limit = cc.Limit,
                 CurrentDebt = cc.CurrentDebt,

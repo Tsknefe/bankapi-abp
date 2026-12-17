@@ -26,6 +26,13 @@ public partial class BankingAppService
 
         _ = await GetCustomerOwnedAsync(input.CustomerId);
 
+        // Başlangıç bakiyesi dışarıdan para getirmek demek; müşteri kendisi belirleyemez.
+        if (input.InitialBalance < 0)
+            throw new UserFriendlyException("Başlangıç bakiyesi negatif olamaz.");
+
+        if (input.InitialBalance > 0)
+            await AuthorizationService.CheckAsync(BankingPermissions.Accounts.SetInitialBalance);
+
         var accountsQ = await _accounts.GetQueryableAsync();
         var customersQ = await _customers.GetQueryableAsync();
 
@@ -74,7 +81,6 @@ public partial class BankingAppService
         var (isDuplicate, record) =
             await _idem.TryBeginAsync(userId, operation, key, requestHash);
 
-        idemSpan?.SetTag("idempotency.key", key);
         idemSpan?.SetTag("idempotency.duplicate", isDuplicate);
 
         if (isDuplicate)
@@ -133,7 +139,6 @@ public partial class BankingAppService
                 var account = await _rowLock.LockAccountForUpdateAsync(input.AccountId, ct);
                 await EnsureAccountOwnedAsync(account.Id, ct);
 
-                dbSpan?.SetTag("balance.before", account.Balance);
 
                 account.Deposit(input.Amount);
                 await _accounts.UpdateAsync(account, autoSave: true);
@@ -164,7 +169,6 @@ public partial class BankingAppService
                 newBalance = account.Balance;
 
                 dbSpan?.SetTag("transaction.id", txId.ToString());
-                dbSpan?.SetTag("balance.after", newBalance);
             });
 
             using (var cacheSpan = ActivitySource.StartActivity("Banking.Deposit.CacheInvalidate"))
@@ -223,7 +227,6 @@ public partial class BankingAppService
         var (isDuplicate, record) =
             await _idem.TryBeginAsync(userId, operation, key, requestHash);
 
-        idemSpan?.SetTag("idempotency.key", key);
         idemSpan?.SetTag("idempotency.duplicate", isDuplicate);
 
         if (isDuplicate)
@@ -282,7 +285,6 @@ public partial class BankingAppService
                 var account = await _rowLock.LockAccountForUpdateAsync(input.AccountId, ct);
                 await EnsureAccountOwnedAsync(account.Id, ct);
 
-                dbSpan?.SetTag("balance.before", account.Balance);
 
                 if (account.Balance < input.Amount)
                 {
@@ -321,7 +323,6 @@ public partial class BankingAppService
                 newBalance = account.Balance;
 
                 dbSpan?.SetTag("transaction.id", txId.ToString());
-                dbSpan?.SetTag("balance.after", newBalance);
             });
 
             using (var cacheSpan = ActivitySource.StartActivity("Banking.Withdraw.CacheInvalidate"))
@@ -585,7 +586,6 @@ public partial class BankingAppService
         var (isDuplicate, record) =
             await _idem.TryBeginAsync(userId, operation, key, requestHash);
 
-        idemSpan?.SetTag("idempotency.key", key);
         idemSpan?.SetTag("idempotency.duplicate", isDuplicate);
 
         if (isDuplicate)
@@ -615,48 +615,16 @@ public partial class BankingAppService
             throw new BusinessException("IDEMPOTENCY_UNKNOWN_STATE");
         }
 
-        var risk = await _riskEngine.EvaluateTransferAsync(userId, input);
-
-        activity?.SetTag("risk.decision", risk.Decision.ToString());
-        activity?.SetTag("risk.code", risk.Code);
-        activity?.SetTag("risk.score", risk.Score);
-
-        RiskEvaluationCounter.Add(1);
-        RiskScoreHistogram.Record(risk.Score);
-
-        if (risk.Decision == Risk.RiskDecision.Allow)
-        {
-            RiskAllowedCounter.Add(1);
-        }
-
-        if (risk.Decision == Risk.RiskDecision.Flag)
-        {
-            RiskFlaggedCounter.Add(1);
-        }
-
-        if (risk.Decision == Risk.RiskDecision.Block)
-        {
-            RiskBlockedCounter.Add(1);
-        }
-
-        if (risk.Decision == Risk.RiskDecision.Block)
-        {
-            TransferFailureCounter.Add(1);
-            TransferDurationMs.Record(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
-
-            await _idem.FailAsync(record, new BusinessException(risk.Code));
-
-            throw new BusinessException(risk.Code)
-                .WithData("message", risk.Message);
-        }
-
-        if (risk.Decision == Risk.RiskDecision.Flag)
-        {
-            activity?.SetTag("risk.flagged", true);
-        }
-
         try
         {
+            // Kilit almadan önce: aynı anahtar iki kez kilitlenemeyeceği için
+            // kendine transfer burada reddedilir.
+            if (input.FromAccountId == input.ToAccountId)
+            {
+                throw new BusinessException("RISK:SELF_TRANSFER_BLOCKED")
+                    .WithData("message", "Aynı hesaba transfer yapılamaz.");
+            }
+
             _ = await GetAccountOwnedAsync(input.FromAccountId);
             _ = await _accounts.GetAsync(input.ToAccountId);
 
@@ -713,10 +681,40 @@ public partial class BankingAppService
                 var fromAcc = input.FromAccountId == first ? firstAcc : secondAcc;
                 var toAcc = input.ToAccountId == first ? firstAcc : secondAcc;
 
-                dbSpan?.SetTag("from.balance.before", fromAcc.Balance);
-                dbSpan?.SetTag("to.balance.before", toAcc.Balance);
 
                 await EnsureAccountOwnedAsync(fromAcc.Id, ct);
+
+                // Risk (özellikle günlük limit) gönderen hesabın satır kilidi (FOR UPDATE)
+                // alındıktan sonra, aynı transaction içinde değerlendirilir. Satır kilidi
+                // commit'e kadar tutulduğu için aynı hesaptan paralel transferler sırayla
+                // değerlendirilir ve günlük limiti birlikte aşamaz.
+                var risk = await _riskEngine.EvaluateTransferAsync(userId, input);
+
+                activity?.SetTag("risk.decision", risk.Decision.ToString());
+                activity?.SetTag("risk.code", risk.Code);
+                activity?.SetTag("risk.score", risk.Score);
+
+                RiskEvaluationCounter.Add(1);
+                RiskScoreHistogram.Record(risk.Score);
+
+                switch (risk.Decision)
+                {
+                    case Risk.RiskDecision.Allow:
+                        RiskAllowedCounter.Add(1);
+                        break;
+                    case Risk.RiskDecision.Flag:
+                        RiskFlaggedCounter.Add(1);
+                        activity?.SetTag("risk.flagged", true);
+                        break;
+                    case Risk.RiskDecision.Block:
+                        RiskBlockedCounter.Add(1);
+                        // catch bloğu idempotency kaydını Failed yapar ve metrikleri yazar.
+                        throw new BusinessException(risk.Code)
+                            .WithData("message", risk.Message);
+                }
+
+                if (!toAcc.IsActive)
+                    throw new BusinessException("TARGET_ACCOUNT_NOT_ACTIVE");
 
                 if (fromAcc.Balance < input.Amount)
                 {
@@ -753,11 +751,31 @@ public partial class BankingAppService
                     null
                 ), autoSave: true);
 
+                // Deposit/Withdraw gibi transfer de ledger'a çift taraflı yazılır;
+                // aksi halde ledger bakiyelerle mutabık tutulamaz.
+                await _ledgerEntryRepository.InsertAsync(new LedgerEntry(
+                    GuidGenerator.Create(),
+                    txOutId,
+                    fromAcc.Id,
+                    LedgerDirection.Debit,
+                    input.Amount,
+                    fromAcc.Balance,
+                    input.Description ?? "Transfer out"
+                ), autoSave: true);
+
+                await _ledgerEntryRepository.InsertAsync(new LedgerEntry(
+                    GuidGenerator.Create(),
+                    txInId,
+                    toAcc.Id,
+                    LedgerDirection.Credit,
+                    input.Amount,
+                    toAcc.Balance,
+                    input.Description ?? "Transfer in"
+                ), autoSave: true);
+
                 fromNew = fromAcc.Balance;
                 toNew = toAcc.Balance;
 
-                dbSpan?.SetTag("from.balance.after", fromNew);
-                dbSpan?.SetTag("to.balance.after", toNew);
             });
 
             using (var eventSpan = ActivitySource.StartActivity("Banking.Transfer.PublishEvent"))

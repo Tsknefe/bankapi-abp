@@ -23,6 +23,52 @@ public partial class BankingAppService
         return cardNo;
     }
 
+    private BankApiAbp.Banking.Security.CardCvvAttemptGuard CvvGuard =>
+        LazyServiceProvider.LazyGetRequiredService<BankApiAbp.Banking.Security.CardCvvAttemptGuard>();
+
+    // Kart numarasının sadece son 4 hanesini gösterir (PCI DSS maskeleme).
+    private static string MaskCardNo(string? cardNo)
+        => string.IsNullOrEmpty(cardNo) || cardNo.Length < 4
+            ? "****"
+            : new string('*', cardNo.Length - 4) + cardNo[^4..];
+
+    // Personel izni olmadan açılan kredi kartlarına verilen limit.
+    private const decimal DefaultCreditCardLimit = 10_000m;
+
+    private static bool IsLuhnValid(string digits)
+    {
+        var sum = 0;
+        var doubleIt = false;
+
+        for (var i = digits.Length - 1; i >= 0; i--)
+        {
+            var d = digits[i] - '0';
+            if (doubleIt)
+            {
+                d *= 2;
+                if (d > 9) d -= 9;
+            }
+
+            sum += d;
+            doubleIt = !doubleIt;
+        }
+
+        return sum % 10 == 0;
+    }
+
+    private void ValidateNewCard(string cardNo, DateTime expireAt, string? cvv)
+    {
+        if (!IsLuhnValid(cardNo))
+            throw new UserFriendlyException("Kart numarası geçersiz (Luhn kontrolü başarısız).");
+
+        if (expireAt <= Clock.Now)
+            throw new UserFriendlyException("Son kullanma tarihi gelecekte olmalı.");
+
+        cvv = (cvv ?? "").Trim();
+        if (cvv.Length < 3 || cvv.Length > 4 || !cvv.All(char.IsDigit))
+            throw new UserFriendlyException("CVV 3 veya 4 haneli ve sadece rakamlardan oluşmalı.");
+    }
+
     private Guid CurrentUserIdOrThrow()
     {
         if (!CurrentUser.IsAuthenticated)
@@ -110,11 +156,16 @@ public partial class BankingAppService
         var ctx = _http.HttpContext;
         if (ctx == null) throw new BusinessException("HTTP_CONTEXT_MISSING");
 
+        // Anahtar sadece header'dan alınır: query string erişim loglarına,
+        // proxy'lere ve tarayıcı geçmişine düşer.
         var headerKey = ctx.Request.Headers["Idempotency-Key"].FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(headerKey)) return headerKey.Trim();
-
-        var queryKey = ctx.Request.Query["idemKey"].FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(queryKey)) return queryKey.Trim();
+        if (!string.IsNullOrWhiteSpace(headerKey))
+        {
+            headerKey = headerKey.Trim();
+            if (headerKey.Length > 128)
+                throw new BusinessException("IDEMPOTENCY_KEY_TOO_LONG");
+            return headerKey;
+        }
 
         throw new BusinessException("IDEMPOTENCY_KEY_REQUIRED")
             .WithData("operation", operation);

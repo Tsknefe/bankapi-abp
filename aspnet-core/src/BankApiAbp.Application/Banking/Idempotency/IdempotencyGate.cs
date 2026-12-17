@@ -14,6 +14,10 @@ namespace BankApiAbp.Banking;
 
 public class IdempotencyGate : ITransientDependency
 {
+    // Bu süreden uzun "Processing" kalan kayıt (ör. süreç çöktü, commit başarısız)
+    // aynı istekle yeniden denenebilir.
+    private static readonly TimeSpan ProcessingTimeout = TimeSpan.FromMinutes(2);
+
     private readonly IRepository<BankingIdempotencyRecord, Guid> _repo;
     private readonly IUnitOfWorkManager _uow;
     private readonly IDbContextProvider<BankApiAbpDbContext> _dbContextProvider;
@@ -41,6 +45,8 @@ public class IdempotencyGate : ITransientDependency
             key,
             requestHash
         );
+
+        var now = DateTime.UtcNow;
 
         using var uow = _uow.Begin(requiresNew: true, isTransactional: false);
 
@@ -91,12 +97,12 @@ public class IdempotencyGate : ITransientDependency
             sql,
             new NpgsqlParameter("id", rec.Id),
             new NpgsqlParameter("concurrencyStamp", rec.ConcurrencyStamp ?? string.Empty),
-            new NpgsqlParameter("creationTime", rec.CreationTime),
+            new NpgsqlParameter("creationTime", now),
             new NpgsqlParameter("creatorId", rec.CreatorId ?? (object)DBNull.Value),
             new NpgsqlParameter("errorMessage", rec.ErrorMessage ?? (object)DBNull.Value),
             new NpgsqlParameter("extraProperties",JsonSerializer.Serialize(rec.ExtraProperties)),
             new NpgsqlParameter("idempotencyKey", rec.IdempotencyKey),
-            new NpgsqlParameter("lastModificationTime", rec.LastModificationTime ?? (object)DBNull.Value),
+            new NpgsqlParameter("lastModificationTime", now),
             new NpgsqlParameter("lastModifierId", rec.LastModifierId ?? (object)DBNull.Value),
             new NpgsqlParameter("operation", rec.Operation),
             new NpgsqlParameter("requestHash", rec.RequestHash ?? (object)DBNull.Value),
@@ -121,7 +127,58 @@ public class IdempotencyGate : ITransientDependency
                 .WithData("message", "Idempotency kaydı bekleniyordu ancak bulunamadı.");
         }
 
+        // Aynı anahtar farklı bir istekle kullanılamaz. Bu kontrol burada yapılınca
+        // tüm işlemler (kart harcaması, kart ödemesi dahil) aynı kurala uyar.
+        if (!string.Equals(existing.RequestHash, requestHash, StringComparison.Ordinal))
+        {
+            throw new BusinessException("IDEMPOTENCY_KEY_REUSE_WITH_DIFFERENT_PAYLOAD")
+                .WithData("message", "Aynı Idempotency-Key farklı istek gövdesi ile kullanılamaz.");
+        }
+
+        // Başarısız olmuş ya da yarıda kalmış (süresi geçmiş Processing) bir kayıt
+        // aynı istekle yeniden denenebilir. Başarısız işlemde para hareketi geri
+        // alındığı için tekrar çalıştırmak güvenlidir.
+        if (existing.Status != "Completed" && await TryTakeOverAsync(existing.Id, requestHash))
+        {
+            var takenOver = await FindExistingAsync(userId, operation, key);
+            if (takenOver != null)
+                return (false, takenOver);
+        }
+
         return (true, existing);
+    }
+
+    private async Task<bool> TryTakeOverAsync(Guid recordId, string? requestHash)
+    {
+        var now = DateTime.UtcNow;
+        var staleBefore = now - ProcessingTimeout;
+
+        using var uow = _uow.Begin(requiresNew: true, isTransactional: false);
+        var dbContext = await _dbContextProvider.GetDbContextAsync();
+
+        // Tek bir UPDATE ile koşullu devralma: aynı anda iki istek gelirse
+        // sadece biri satırı günceller, diğeri "işleniyor" cevabı alır.
+        var affected = await dbContext.Database.ExecuteSqlRawAsync(
+            """
+            UPDATE "BankingIdempotencyRecords"
+            SET "Status" = 'Processing',
+                "ErrorMessage" = NULL,
+                "LastModificationTime" = @now
+            WHERE "Id" = @id
+              AND "RequestHash" IS NOT DISTINCT FROM @requestHash
+              AND (
+                    "Status" = 'Failed'
+                 OR ("Status" = 'Processing'
+                     AND COALESCE("LastModificationTime", "CreationTime") < @staleBefore)
+              );
+            """,
+            new NpgsqlParameter("now", now),
+            new NpgsqlParameter("id", recordId),
+            new NpgsqlParameter("requestHash", (object?)requestHash ?? DBNull.Value),
+            new NpgsqlParameter("staleBefore", staleBefore));
+
+        await uow.CompleteAsync();
+        return affected == 1;
     }
 
     public Task<string> GetOrThrowDuplicateResponseAsync(BankingIdempotencyRecord existing)
@@ -143,10 +200,32 @@ public class IdempotencyGate : ITransientDependency
         await _repo.UpdateAsync(rec, autoSave: true);
     }
 
+    // FailAsync çağrıldıktan sonra exception yeniden fırlatılır ve isteğin ana
+    // transaction'ı geri alınır. Kayıt o transaction içinde güncellenirse "Failed"
+    // durumu da geri alınır ve kayıt sonsuza kadar "Processing" kalır. Bu yüzden
+    // güncelleme ayrı bir unit of work içinde, doğrudan SQL ile yapılır.
     public async Task FailAsync(BankingIdempotencyRecord rec, Exception ex)
     {
         rec.MarkFailed(ex.Message);
-        await _repo.UpdateAsync(rec, autoSave: true);
+
+        var message = ex.Message.Length > 1000 ? ex.Message[..1000] : ex.Message;
+
+        using var uow = _uow.Begin(requiresNew: true, isTransactional: false);
+        var dbContext = await _dbContextProvider.GetDbContextAsync();
+
+        await dbContext.Database.ExecuteSqlRawAsync(
+            """
+            UPDATE "BankingIdempotencyRecords"
+            SET "Status" = 'Failed',
+                "ErrorMessage" = @error,
+                "LastModificationTime" = @now
+            WHERE "Id" = @id AND "Status" = 'Processing';
+            """,
+            new NpgsqlParameter("error", message),
+            new NpgsqlParameter("now", DateTime.UtcNow),
+            new NpgsqlParameter("id", rec.Id));
+
+        await uow.CompleteAsync();
     }
 
     private async Task<BankingIdempotencyRecord?> FindExistingAsync(

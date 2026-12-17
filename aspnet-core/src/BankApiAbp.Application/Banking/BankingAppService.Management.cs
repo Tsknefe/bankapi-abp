@@ -104,6 +104,9 @@ public partial class BankingAppService
                .Take(lastTxCount)
         );
 
+        foreach (var r in recent)
+            r.CardNo = r.CardNo == null ? null : MaskCardNo(r.CardNo);
+
         return new BankingSummaryDto
         {
             TotalBalance = totalBalance,

@@ -127,3 +127,12 @@ wwwroot/libs/
 ########################################
 
 *MigrationsBackup*
+
+########################################
+# Calisma ciktilari (repoya girmemeli)
+########################################
+aspnet-core/observability/tempo-data/
+**/Logs/
+aspnet-core/output.txt
+aspnet-core/test-output.txt
+aspnet-core/scripts/*-log.txt

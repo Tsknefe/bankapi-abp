@@ -4,12 +4,14 @@ using System.Linq;
 using System.Threading.Tasks;
 using BankApiAbp.Banking.Dtos;
 using BankApiAbp.Cards;
+using BankApiAbp.Entities;
 using BankApiAbp.Permissions;
 using BankApiAbp.Transactions;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Authorization;
+using Volo.Abp.Domain.Repositories;
 
 namespace BankApiAbp.Banking;
 
@@ -21,21 +23,13 @@ public partial class BankingAppService
         var userId = CurrentUserIdOrThrow();
 
         var cardNo = NormalizeCardNo(input.CardNo);
+        ValidateNewCard(cardNo, input.ExpireAt, input.Cvv);
         _ = await GetAccountOwnedAsync(input.AccountId);
 
-        var debitCardsQ = await _debitCards.GetQueryableAsync();
-        var accountsQ = await _accounts.GetQueryableAsync();
-        var customersQ = await _customers.GetQueryableAsync();
-
-        var cardExistsForUser = await AsyncExecuter.AnyAsync(
-            from dc in debitCardsQ
-            join a in accountsQ on dc.AccountId equals a.Id
-            join c in customersQ on a.CustomerId equals c.Id
-            where c.UserId == userId && dc.CardNo == cardNo
-            select dc.Id
-        );
-
-        if (cardExistsForUser)
+        // Kart numarası sistem genelinde tekil olmalı. Sadece kullanıcı bazında
+        // kontrol edilirse kart numarasıyla yapılan aramalar başka kullanıcının
+        // kartını bulabilir.
+        if (await _debitCards.AnyAsync(x => x.CardNo == cardNo))
             throw new UserFriendlyException("Bu debit kart numarası zaten mevcut.");
 
         var card = new DebitCard(
@@ -91,7 +85,7 @@ public partial class BankingAppService
                 var now = Clock.Now;
 
                 card.EnsureUsable(now);
-                card.VerifyCvv(input.Cvv);
+                await CvvGuard.VerifyAsync(card.Id, () => card.VerifyCvv(input.Cvv));
 
                 var account = await _rowLock.LockAccountForUpdateAsync(card.AccountId, ct);
                 await EnsureAccountOwnedAsync(account.Id, ct);
@@ -119,14 +113,26 @@ public partial class BankingAppService
 
                 await _accounts.UpdateAsync(account, autoSave: true);
 
+                var txId = GuidGenerator.Create();
+
                 await _tx.InsertAsync(new Transaction(
-                    GuidGenerator.Create(),
+                    txId,
                     TransactionType.DebitCardSpend,
                     input.Amount,
                     input.Description,
                     account.Id,
                     card.Id,
                     null
+                ), autoSave: true);
+
+                await _ledgerEntryRepository.InsertAsync(new LedgerEntry(
+                    GuidGenerator.Create(),
+                    txId,
+                    account.Id,
+                    LedgerDirection.Debit,
+                    input.Amount,
+                    account.Balance,
+                    input.Description ?? "Debit card spend"
                 ), autoSave: true);
             });
 
@@ -259,7 +265,7 @@ public partial class BankingAppService
             {
                 Id = dc.Id,
                 AccountId = dc.AccountId,
-                CardNo = dc.CardNo,
+                CardNo = MaskCardNo(dc.CardNo),
                 ExpireAt = dc.ExpireAt,
                 DailyLimit = dc.DailyLimit,
                 IsActive = dc.IsActive
