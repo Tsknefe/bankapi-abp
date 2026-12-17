@@ -35,13 +35,15 @@ public class SecurityRegressionTests
 
         var key = Guid.NewGuid().ToString();
 
-        // Bakiyeden büyük ama risk motorunun tek işlem limitinin altında bir tutar:
-        // işlem yetersiz bakiye ile başarısız olur.
+        // Bakiyeden büyük ama risk motorunun yüksek tutar eşiğinin (50.000) altında:
+        // işlem iş kuralı hatasıyla başarısız olur. Diğer testlerin aynı hesapta
+        // yaptığı transferler hız kuralını tetikleyebileceği için belirli bir hata
+        // kodu beklenmez; ikinci cevabın ilkiyle aynı hatayı vermesi kontrol edilir.
         var payload = new
         {
             fromAccountId = TestUsers.BasicAccountA,
             toAccountId = TestUsers.BasicAccountB,
-            amount = 500_000m,
+            amount = 40_000m,
             description = "idempotency failed retry test"
         };
 
@@ -56,13 +58,15 @@ public class SecurityRegressionTests
 
         var first = await SendAsync();
         first.Status.Should().NotBe(HttpStatusCode.OK, first.Body);
-        first.Body.Should().Contain("INSUFFICIENT_BALANCE");
+        var firstCode = ReadErrorCode(first.Body);
+        firstCode.Should().NotBeNullOrEmpty(first.Body);
 
         // Aynı anahtarla tekrar: önceden kayıt "Processing"te takılı kaldığı için
         // IDEMPOTENCY_IN_PROGRESS (409) dönüyordu. Artık istek yeniden işlenmeli.
         var second = await SendAsync();
-        second.Body.Should().NotContain("IDEMPOTENCY_IN_PROGRESS", second.Body);
-        second.Body.Should().Contain("INSUFFICIENT_BALANCE");
+        var secondCode = ReadErrorCode(second.Body);
+        secondCode.Should().NotBe("IDEMPOTENCY_IN_PROGRESS", second.Body);
+        secondCode.Should().Be(firstCode, second.Body);
     }
 
     [Fact]
@@ -88,5 +92,14 @@ public class SecurityRegressionTests
         var body = await res.Content.ReadAsStringAsync();
         res.StatusCode.Should().NotBe(HttpStatusCode.OK, body);
         body.Should().Contain("IDEMPOTENCY_KEY_REQUIRED");
+    }
+
+    private static string? ReadErrorCode(string body)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(body);
+        return doc.RootElement.TryGetProperty("error", out var error) &&
+               error.TryGetProperty("code", out var code)
+            ? code.GetString()
+            : null;
     }
 }
