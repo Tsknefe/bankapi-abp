@@ -81,7 +81,6 @@ public partial class BankingAppService
         var (isDuplicate, record) =
             await _idem.TryBeginAsync(userId, operation, key, requestHash);
 
-        idemSpan?.SetTag("idempotency.key", key);
         idemSpan?.SetTag("idempotency.duplicate", isDuplicate);
 
         if (isDuplicate)
@@ -140,7 +139,6 @@ public partial class BankingAppService
                 var account = await _rowLock.LockAccountForUpdateAsync(input.AccountId, ct);
                 await EnsureAccountOwnedAsync(account.Id, ct);
 
-                dbSpan?.SetTag("balance.before", account.Balance);
 
                 account.Deposit(input.Amount);
                 await _accounts.UpdateAsync(account, autoSave: true);
@@ -171,7 +169,6 @@ public partial class BankingAppService
                 newBalance = account.Balance;
 
                 dbSpan?.SetTag("transaction.id", txId.ToString());
-                dbSpan?.SetTag("balance.after", newBalance);
             });
 
             using (var cacheSpan = ActivitySource.StartActivity("Banking.Deposit.CacheInvalidate"))
@@ -230,7 +227,6 @@ public partial class BankingAppService
         var (isDuplicate, record) =
             await _idem.TryBeginAsync(userId, operation, key, requestHash);
 
-        idemSpan?.SetTag("idempotency.key", key);
         idemSpan?.SetTag("idempotency.duplicate", isDuplicate);
 
         if (isDuplicate)
@@ -289,7 +285,6 @@ public partial class BankingAppService
                 var account = await _rowLock.LockAccountForUpdateAsync(input.AccountId, ct);
                 await EnsureAccountOwnedAsync(account.Id, ct);
 
-                dbSpan?.SetTag("balance.before", account.Balance);
 
                 if (account.Balance < input.Amount)
                 {
@@ -328,7 +323,6 @@ public partial class BankingAppService
                 newBalance = account.Balance;
 
                 dbSpan?.SetTag("transaction.id", txId.ToString());
-                dbSpan?.SetTag("balance.after", newBalance);
             });
 
             using (var cacheSpan = ActivitySource.StartActivity("Banking.Withdraw.CacheInvalidate"))
@@ -592,7 +586,6 @@ public partial class BankingAppService
         var (isDuplicate, record) =
             await _idem.TryBeginAsync(userId, operation, key, requestHash);
 
-        idemSpan?.SetTag("idempotency.key", key);
         idemSpan?.SetTag("idempotency.duplicate", isDuplicate);
 
         if (isDuplicate)
@@ -688,8 +681,6 @@ public partial class BankingAppService
                 var fromAcc = input.FromAccountId == first ? firstAcc : secondAcc;
                 var toAcc = input.ToAccountId == first ? firstAcc : secondAcc;
 
-                dbSpan?.SetTag("from.balance.before", fromAcc.Balance);
-                dbSpan?.SetTag("to.balance.before", toAcc.Balance);
 
                 await EnsureAccountOwnedAsync(fromAcc.Id, ct);
 
@@ -785,8 +776,6 @@ public partial class BankingAppService
                 fromNew = fromAcc.Balance;
                 toNew = toAcc.Balance;
 
-                dbSpan?.SetTag("from.balance.after", fromNew);
-                dbSpan?.SetTag("to.balance.after", toNew);
             });
 
             using (var eventSpan = ActivitySource.StartActivity("Banking.Transfer.PublishEvent"))
