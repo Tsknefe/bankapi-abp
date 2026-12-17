@@ -5,6 +5,7 @@ using BankApiAbp.Banking.Messaging.Handlers;
 using Microsoft.Extensions.Logging;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.Uow;
 
 namespace BankApiAbp.Banking.Messaging;
 
@@ -26,7 +27,8 @@ public class TransferEventSideEffectService :
         _logger = logger;
     }
 
-    public async Task WriteAuditLogAsync(MoneyTransferredEto eventData)
+    [UnitOfWork]
+    public virtual async Task WriteAuditLogAsync(MoneyTransferredEto eventData)
     {
         using var activity =
             InboxTracing.ActivitySource.StartActivity("Inbox.SideEffect.WriteAuditLog");
@@ -35,6 +37,16 @@ public class TransferEventSideEffectService :
         activity?.SetTag("transfer.id", eventData.TransferId.ToString());
         activity?.SetTag("user.id", eventData.UserId.ToString());
         activity?.SetTag("amount", eventData.Amount);
+
+        // Aynı event iki kez işlenirse (worker ile admin retry çakışması, yeniden
+        // teslim) kayıt ikinci kez yazılmaz.
+        if (await _auditRepo.AnyAsync(x => x.EventId == eventData.EventId))
+        {
+            _logger.LogInformation(
+                "Transfer audit log already exists, skipped. EventId={EventId}",
+                eventData.EventId);
+            return;
+        }
 
         var audit = new TransferAuditLog(
             Guid.NewGuid(),
@@ -58,7 +70,8 @@ public class TransferEventSideEffectService :
             eventData.TransferId);
     }
 
-    public async Task WriteNotificationLogAsync(MoneyTransferredEto eventData)
+    [UnitOfWork]
+    public virtual async Task WriteNotificationLogAsync(MoneyTransferredEto eventData)
     {
         using var activity =
             InboxTracing.ActivitySource.StartActivity("Inbox.SideEffect.WriteNotificationLog");
@@ -69,6 +82,14 @@ public class TransferEventSideEffectService :
         activity?.SetTag("amount", eventData.Amount);
         activity?.SetTag("notification.channel", "InApp");
         activity?.SetTag("notification.status", "Queued");
+
+        if (await _notificationRepo.AnyAsync(x => x.EventId == eventData.EventId))
+        {
+            _logger.LogInformation(
+                "Transfer notification log already exists, skipped. EventId={EventId}",
+                eventData.EventId);
+            return;
+        }
 
         var notification = new TransferNotificationLog(
             Guid.NewGuid(),

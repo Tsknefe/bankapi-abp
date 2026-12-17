@@ -162,6 +162,33 @@ public class InboxEventDispatcherTests
         Assert.NotNull(created);
     }
 
+    [Fact]
+    public async Task Dispatching_Same_Message_Twice_Should_Write_Audit_Log_Once()
+    {
+        await ClearAllAsync();
+
+        var eventData = CreateMoneyTransferredEto();
+        var payloadJson = JsonSerializer.Serialize(eventData);
+
+        var inbox = new InboxMessage(
+            Guid.NewGuid(),
+            eventData.EventId,
+            "MoneyTransferredEto",
+            "TransferAuditLogHandler",
+            payloadHash: "hash",
+            payloadJson: payloadJson,
+            maxRetryCount: 3);
+
+        await _inboxRepository.InsertAsync(inbox, autoSave: true);
+
+        // Worker ile admin retry'ın aynı mesajı işlediği durumu canlandırır.
+        await _dispatcher.DispatchAsync(inbox.Id);
+        await _dispatcher.DispatchAsync(inbox.Id);
+
+        var auditLogs = await _auditRepository.GetListAsync();
+        Assert.Single(auditLogs, x => x.EventId == eventData.EventId);
+    }
+
     private async Task ClearAllAsync()
     {
         await DeleteAllAsync(_auditRepository);

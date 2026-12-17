@@ -47,7 +47,13 @@ public class InboxManagerTests
         Assert.Equal("MoneyTransferredEto", created.EventName);
         Assert.Equal("TransferAuditLogHandler", created.ConsumerName);
         Assert.Equal(InboxMessageStatus.Processing, created.Status);
-        Assert.Equal("hash-1", created.PayloadHash);
+        // payloadJson verildiğinde hash, istemcinin gönderdiğinden değil payload'un
+        // kendisinden hesaplanır; böylece saklanan hash payload ile her zaman tutarlıdır.
+        var expectedHash = Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes("{\"event\":\"money-transferred\"}")));
+
+        Assert.Equal(expectedHash, created.PayloadHash);
         Assert.Equal("{\"event\":\"money-transferred\"}", created.PayloadJson);
         Assert.Equal(0, created.RetryCount);
         Assert.Equal(3, created.MaxRetryCount);
