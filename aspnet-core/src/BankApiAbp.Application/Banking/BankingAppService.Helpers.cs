@@ -23,6 +23,15 @@ public partial class BankingAppService
         return cardNo;
     }
 
+    private BankApiAbp.Banking.Security.CardCvvAttemptGuard CvvGuard =>
+        LazyServiceProvider.LazyGetRequiredService<BankApiAbp.Banking.Security.CardCvvAttemptGuard>();
+
+    // Kart numarasının sadece son 4 hanesini gösterir (PCI DSS maskeleme).
+    private static string MaskCardNo(string? cardNo)
+        => string.IsNullOrEmpty(cardNo) || cardNo.Length < 4
+            ? "****"
+            : new string('*', cardNo.Length - 4) + cardNo[^4..];
+
     // Personel izni olmadan açılan kredi kartlarına verilen limit.
     private const decimal DefaultCreditCardLimit = 10_000m;
 

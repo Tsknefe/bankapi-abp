@@ -164,7 +164,7 @@ public partial class BankingAppService
                 CreditCardId = x.t.CreditCardId,
 
                 Iban = x.Iban,
-                CardNo = x.CardNo,
+                CardNo = x.CardNo == null ? null : MaskCardNo(x.CardNo),
                 CustomerName = x.CustomerName,
 
                 TxType = (int)x.t.TxType,

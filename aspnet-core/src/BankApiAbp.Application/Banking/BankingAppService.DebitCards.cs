@@ -85,7 +85,7 @@ public partial class BankingAppService
                 var now = Clock.Now;
 
                 card.EnsureUsable(now);
-                card.VerifyCvv(input.Cvv);
+                await CvvGuard.VerifyAsync(card.Id, () => card.VerifyCvv(input.Cvv));
 
                 var account = await _rowLock.LockAccountForUpdateAsync(card.AccountId, ct);
                 await EnsureAccountOwnedAsync(account.Id, ct);
@@ -265,7 +265,7 @@ public partial class BankingAppService
             {
                 Id = dc.Id,
                 AccountId = dc.AccountId,
-                CardNo = dc.CardNo,
+                CardNo = MaskCardNo(dc.CardNo),
                 ExpireAt = dc.ExpireAt,
                 DailyLimit = dc.DailyLimit,
                 IsActive = dc.IsActive

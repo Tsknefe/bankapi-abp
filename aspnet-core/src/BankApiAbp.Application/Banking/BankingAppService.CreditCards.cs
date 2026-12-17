@@ -91,7 +91,7 @@ public partial class BankingAppService
 
                 var now = Clock.Now;
                 lockedCard.EnsureUsable(now);
-                lockedCard.VerifyCvv(input.Cvv);
+                await CvvGuard.VerifyAsync(lockedCard.Id, () => lockedCard.VerifyCvv(input.Cvv));
 
                 lockedCard.Spend(input.Amount);
 
@@ -156,7 +156,7 @@ public partial class BankingAppService
             var now = Clock.Now;
 
             card.EnsureUsable(now);
-            card.VerifyCvv(input.Cvv);
+            await CvvGuard.VerifyAsync(card.Id, () => card.VerifyCvv(input.Cvv));
 
             await using var accountHandle = await _distributedLock.TryAcquireAsync(
                 $"account:{input.AccountId}",
@@ -360,7 +360,7 @@ public partial class BankingAppService
             {
                 Id = cc.Id,
                 CustomerId = cc.CustomerId,
-                CardNo = cc.CardNo,
+                CardNo = MaskCardNo(cc.CardNo),
                 ExpireAt = cc.ExpireAt,
                 Limit = cc.Limit,
                 CurrentDebt = cc.CurrentDebt,
