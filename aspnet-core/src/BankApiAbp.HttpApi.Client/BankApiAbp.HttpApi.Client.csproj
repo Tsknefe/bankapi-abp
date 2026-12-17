@@ -1,9 +1,9 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <Import Project="..\..\common.props" />
 
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <RootNamespace>BankApiAbp</RootNamespace>
   </PropertyGroup>
@@ -16,12 +16,12 @@
     <PackageReference Include="AspNetCore.HealthChecks.Redis" Version="9.0.0" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.1.0" />
     <PackageReference Include="FluentAssertions" Version="8.9.0" />
-    <PackageReference Include="Volo.Abp.Account.HttpApi.Client" Version="9.3.7" />
-    <PackageReference Include="Volo.Abp.Identity.HttpApi.Client" Version="9.3.7" />
-    <PackageReference Include="Volo.Abp.PermissionManagement.HttpApi.Client" Version="9.3.7" />
-    <PackageReference Include="Volo.Abp.TenantManagement.HttpApi.Client" Version="9.3.7" />
-    <PackageReference Include="Volo.Abp.FeatureManagement.HttpApi.Client" Version="9.3.7" />
-    <PackageReference Include="Volo.Abp.SettingManagement.HttpApi.Client" Version="9.3.7" />
+    <PackageReference Include="Volo.Abp.Account.HttpApi.Client" Version="10.7.1" />
+    <PackageReference Include="Volo.Abp.Identity.HttpApi.Client" Version="10.7.1" />
+    <PackageReference Include="Volo.Abp.PermissionManagement.HttpApi.Client" Version="10.7.1" />
+    <PackageReference Include="Volo.Abp.TenantManagement.HttpApi.Client" Version="10.7.1" />
+    <PackageReference Include="Volo.Abp.FeatureManagement.HttpApi.Client" Version="10.7.1" />
+    <PackageReference Include="Volo.Abp.SettingManagement.HttpApi.Client" Version="10.7.1" />
   </ItemGroup>
 
   <ItemGroup>

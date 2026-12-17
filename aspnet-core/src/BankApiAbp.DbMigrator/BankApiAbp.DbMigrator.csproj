@@ -4,7 +4,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
@@ -25,7 +25,7 @@
     <PackageReference Include="AspNetCore.HealthChecks.Redis" Version="9.0.0" />    
     <PackageReference Include="BCrypt.Net-Next" Version="4.1.0" />    
     <PackageReference Include="FluentAssertions" Version="8.9.0" />    
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.23">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>    
@@ -33,11 +33,11 @@
     <PackageReference Include="Serilog.Sinks.Async" Version="2.0.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="6.0.0.0" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="9.0.23" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Volo.Abp.Autofac" Version="9.3.7" />
+    <PackageReference Include="Volo.Abp.Autofac" Version="10.7.1" />
     <ProjectReference Include="..\BankApiAbp.Application.Contracts\BankApiAbp.Application.Contracts.csproj" />
     <ProjectReference Include="..\BankApiAbp.EntityFrameworkCore\BankApiAbp.EntityFrameworkCore.csproj" />
   </ItemGroup>

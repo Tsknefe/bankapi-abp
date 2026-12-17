@@ -1,6 +1,5 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Volo.Abp.Account;
-using Volo.Abp.AutoMapper;
 using Volo.Abp.FeatureManagement;
 using Volo.Abp.Identity;
 using Volo.Abp.Modularity;
@@ -25,11 +24,6 @@ public class BankApiAbpApplicationModule : AbpModule
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
         context.Services.AddHttpContextAccessor();
-
-        Configure<AbpAutoMapperOptions>(options =>
-        {
-            options.AddMaps<BankApiAbpApplicationModule>();
-        });
 
         context.Services.AddTransient<IRiskRule, AmountRiskRule>();
         context.Services.AddTransient<IRiskRule, NightRiskRule>();
