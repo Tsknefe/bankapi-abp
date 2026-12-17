@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using BankApiAbp.Banking.Dtos;
 using BankApiAbp.Cards;
+using BankApiAbp.Entities;
 using BankApiAbp.Permissions;
 using BankApiAbp.Transactions;
 using Microsoft.AspNetCore.Authorization;
@@ -112,14 +113,26 @@ public partial class BankingAppService
 
                 await _accounts.UpdateAsync(account, autoSave: true);
 
+                var txId = GuidGenerator.Create();
+
                 await _tx.InsertAsync(new Transaction(
-                    GuidGenerator.Create(),
+                    txId,
                     TransactionType.DebitCardSpend,
                     input.Amount,
                     input.Description,
                     account.Id,
                     card.Id,
                     null
+                ), autoSave: true);
+
+                await _ledgerEntryRepository.InsertAsync(new LedgerEntry(
+                    GuidGenerator.Create(),
+                    txId,
+                    account.Id,
+                    LedgerDirection.Debit,
+                    input.Amount,
+                    account.Balance,
+                    input.Description ?? "Debit card spend"
                 ), autoSave: true);
             });
 
