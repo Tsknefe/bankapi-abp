@@ -18,7 +18,7 @@ public class SecurityRegressionTests
         list.StatusCode.Should().BeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
 
         var retry = await client.PostAsync(
-            $"/api/app/event-admin/retry-inbox-message?inboxMessageId={Guid.NewGuid()}",
+            $"/api/app/event-admin/retry-inbox-message/{Guid.NewGuid()}",
             content: null);
         retry.StatusCode.Should().BeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
     }
