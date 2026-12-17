@@ -154,11 +154,8 @@ public class Program
                         .AddSource(BankingAppService.ActivitySourceName)
                         .AddAspNetCoreInstrumentation()
                         .AddHttpClientInstrumentation()
-                        .AddEntityFrameworkCoreInstrumentation(options =>
-                        {
-                            options.SetDbStatementForText = true;
-                            options.SetDbStatementForStoredProcedure = true;
-                        })
+                        // 1.20+: SQL metni varsayılan olarak, parametre değerleri olmadan yakalanır.
+                        .AddEntityFrameworkCoreInstrumentation()
                         .AddOtlpExporter(options =>
                         {
                             options.Endpoint = new Uri(otlpEndpoint);
