@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
@@ -9,6 +10,8 @@ using Volo.Abp.Uow;
 
 namespace BankApiAbp.Banking.Messaging;
 
+// Inbox mesajlarını listeleme ve yeniden kuyruğa alma sadece yetkili personele açık.
+[Authorize(BankingPermissions.Events.Manage)]
 public class EventAdminAppService : ApplicationService, IEventAdminAppService
 {
     private readonly IRepository<InboxMessage, Guid> _inboxRepository;

@@ -23,6 +23,9 @@ public static class BankingPermissions
         public const string Transfer = Default + ".Transfer";
         public const string Statement = Default + ".Statement";
         public const string Summary = Default + ".Summary";
+
+        // Personel izni: hesap açılışında başlangıç bakiyesi belirleme.
+        public const string SetInitialBalance = Default + ".SetInitialBalance";
     }
 
     public static class DebitCards
@@ -46,6 +49,9 @@ public static class BankingPermissions
         public const string Pay = Default + ".Pay";
         public const string SpendSummary = Default + ".SpendSummary";
         public const string AdminList = GroupName + ".CreditCards.AdminList";
+
+        // Personel izni: kredi kartı limitini belirleme.
+        public const string SetLimit = Default + ".SetLimit";
     }
 
     public static class Transactions
@@ -53,6 +59,12 @@ public static class BankingPermissions
         public const string Default = GroupName + ".Transactions";
         public const string List = Default + ".List";
         public const string Read = Default + ".Read";
+    }
+
+    public static class Events
+    {
+        public const string Default = GroupName + ".Events";
+        public const string Manage = Default + ".Manage";
     }
 
     public static class Dashboard

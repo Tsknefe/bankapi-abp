@@ -25,6 +25,7 @@ public class BankingPermissionDefinitionProvider : PermissionDefinitionProvider
         AddChildIfNotExists(group, accounts, BankingPermissions.Accounts.Withdraw, L("Permission:Withdraw"));
         AddChildIfNotExists(group, accounts, BankingPermissions.Accounts.Statement, L("Permission:Statement"));
         AddChildIfNotExists(group, accounts, BankingPermissions.Accounts.Summary, L("Permission:Summary"));
+        AddChildIfNotExists(group, accounts, BankingPermissions.Accounts.SetInitialBalance, L("Permission:Accounts.SetInitialBalance"));
 
         var debit = GetOrAddPermission(group, BankingPermissions.DebitCards.Default, L("Permission:DebitCards"));
         AddChildIfNotExists(group, debit, BankingPermissions.DebitCards.Create, L("Permission:Create"));
@@ -43,11 +44,15 @@ public class BankingPermissionDefinitionProvider : PermissionDefinitionProvider
         AddChildIfNotExists(group, credit, BankingPermissions.CreditCards.Pay, L("Permission:Pay"));
         AddChildIfNotExists(group, credit, BankingPermissions.CreditCards.SpendSummary, L("Permission:SpendSummary"));
         AddChildIfNotExists(group, credit, BankingPermissions.CreditCards.AdminList, L("Permission:CreditCards.AdminList"));
+        AddChildIfNotExists(group, credit, BankingPermissions.CreditCards.SetLimit, L("Permission:CreditCards.SetLimit"));
 
 
         var tx = GetOrAddPermission(group, BankingPermissions.Transactions.Default, L("Permission:Transactions"));
         AddChildIfNotExists(group, tx, BankingPermissions.Transactions.List, L("Permission:List"));
         AddChildIfNotExists(group, tx, BankingPermissions.Transactions.Read, L("Permission:Read"));
+
+        var events = GetOrAddPermission(group, BankingPermissions.Events.Default, L("Permission:Events"));
+        AddChildIfNotExists(group, events, BankingPermissions.Events.Manage, L("Permission:Events.Manage"));
 
         var dash = GetOrAddPermission(group, BankingPermissions.Dashboard.Default, L("Permission:Dashboard"));
         AddChildIfNotExists(group, dash, BankingPermissions.Dashboard.Summary, L("Permission:Summary"));
