@@ -224,7 +224,8 @@ public static class BankApiAbpDbContextModelCreatingExtensions
             b.Property(x => x.OccurredAtUtc)
                 .IsRequired();
 
-            b.HasIndex(x => x.EventId);
+            // Aynı event için tek bildirim: tekrar teslimde veya retry'da çift kayıt olmasın.
+            b.HasIndex(x => x.EventId).IsUnique();
             b.HasIndex(x => x.TransferId);
             b.HasIndex(x => x.UserId);
             b.HasIndex(x => x.CreationTime);

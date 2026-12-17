@@ -298,7 +298,8 @@ namespace BankApiAbp.Migrations
 
                     b.HasIndex("CreationTime");
 
-                    b.HasIndex("EventId");
+                    b.HasIndex("EventId")
+                        .IsUnique();
 
                     b.HasIndex("TransferId");
 
