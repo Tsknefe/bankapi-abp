@@ -136,3 +136,6 @@ aspnet-core/observability/tempo-data/
 aspnet-core/output.txt
 aspnet-core/test-output.txt
 aspnet-core/scripts/*-log.txt
+
+# OpenIddict production sertifikasi (asla commit etme)
+**/openiddict.pfx
