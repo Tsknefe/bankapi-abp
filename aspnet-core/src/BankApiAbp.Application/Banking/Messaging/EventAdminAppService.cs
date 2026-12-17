@@ -32,7 +32,9 @@ public class EventAdminAppService : ApplicationService, IEventAdminAppService
     {
         using (var uow = _unitOfWorkManager.Begin(requiresNew: true))
         {
-            var statuses = new[]
+            // Dizi yerine List: C# 14'te dizi.Contains() Span overload'una bağlanır ve
+            // EF Core 9 bu sorguyu SQL'e çeviremez (.NET 10 SDK ile derlenince 500).
+            var statuses = new List<string>
             {
                 InboxMessageStatus.Failed,
                 InboxMessageStatus.Retrying,
@@ -85,6 +87,15 @@ public class EventAdminAppService : ApplicationService, IEventAdminAppService
             await uow.CompleteAsync();
         }
 
-        await _dispatcher.DispatchAsync(inboxMessageId);
+        try
+        {
+            await _dispatcher.DispatchAsync(inboxMessageId);
+        }
+        catch (Exception ex)
+        {
+            // Hata kaydedilmezse mesaj Pending kalır ve durumu yanıltıcı olur.
+            await _inboxManager.MarkFailedAsync(inboxMessageId, ex.Message, ex.GetType().Name);
+            throw;
+        }
     }
 }

@@ -12,15 +12,21 @@ public class InboxEventDispatcher : IInboxEventDispatcher, ITransientDependency
 {
     private readonly IRepository<InboxMessage, Guid> _inboxRepository;
     private readonly ITransferEventSideEffectService _sideEffects;
+    private readonly IInboxManager _inboxManager;
 
     public InboxEventDispatcher(
         IRepository<InboxMessage, Guid> inboxRepository,
-        ITransferEventSideEffectService sideEffects)
+        ITransferEventSideEffectService sideEffects,
+        IInboxManager inboxManager)
     {
         _inboxRepository = inboxRepository;
         _sideEffects = sideEffects;
+        _inboxManager = inboxManager;
     }
 
+    // Yan etkiyi çalıştırır ve başarılı olursa mesajı Processed olarak işaretler.
+    // İşaretleme burada yapılır ki worker ve admin retry aynı sonucu üretsin;
+    // önceden admin retry mesajı Pending bırakıyor, worker onu yeniden işliyordu.
     public async Task DispatchAsync(Guid inboxMessageId)
     {
         using var activity = InboxTracing.ActivitySource.StartActivity("inbox.dispatch");
@@ -38,13 +44,15 @@ public class InboxEventDispatcher : IInboxEventDispatcher, ITransientDependency
         if (string.IsNullOrWhiteSpace(inboxMessage.PayloadJson))
         {
             activity?.SetStatus(ActivityStatusCode.Error, "Payload is empty.");
-            throw new BusinessException("INBOX_PAYLOAD_EMPTY");
+            throw new BusinessException("INBOX_PAYLOAD_EMPTY", "Inbox message payload is empty.");
         }
 
         if (inboxMessage.EventName != nameof(MoneyTransferredEto))
         {
             activity?.SetStatus(ActivityStatusCode.Error, $"Unsupported event type: {inboxMessage.EventName}");
-            throw new BusinessException("INBOX_UNSUPPORTED_EVENT")
+            throw new BusinessException(
+                    "INBOX_UNSUPPORTED_EVENT",
+                    $"Unsupported event type: {inboxMessage.EventName}")
                 .WithData("EventName", inboxMessage.EventName);
         }
 
@@ -53,13 +61,14 @@ public class InboxEventDispatcher : IInboxEventDispatcher, ITransientDependency
         if (eventData == null)
         {
             activity?.SetStatus(ActivityStatusCode.Error, "Payload deserialize failed.");
-            throw new BusinessException("INBOX_PAYLOAD_DESERIALIZE_FAILED");
+            throw new BusinessException("INBOX_PAYLOAD_DESERIALIZE_FAILED", "Inbox message payload could not be deserialized.");
         }
 
         if (inboxMessage.ConsumerName == nameof(Handlers.TransferAuditLogHandler))
         {
             activity?.SetTag("inbox.dispatch.target", nameof(Handlers.TransferAuditLogHandler));
             await _sideEffects.WriteAuditLogAsync(eventData);
+            await _inboxManager.MarkProcessedAsync(inboxMessage.Id);
             activity?.SetTag("inbox.dispatch.result", "success");
             return;
         }
@@ -68,13 +77,16 @@ public class InboxEventDispatcher : IInboxEventDispatcher, ITransientDependency
         {
             activity?.SetTag("inbox.dispatch.target", nameof(BankApiAbp.Banking.Handlers.TransferNotificationHandler));
             await _sideEffects.WriteNotificationLogAsync(eventData);
+            await _inboxManager.MarkProcessedAsync(inboxMessage.Id);
             activity?.SetTag("inbox.dispatch.result", "success");
             return;
         }
 
         activity?.SetStatus(ActivityStatusCode.Error, $"Unsupported consumer: {inboxMessage.ConsumerName}");
 
-        throw new BusinessException("INBOX_UNSUPPORTED_CONSUMER")
+        throw new BusinessException(
+                "INBOX_UNSUPPORTED_CONSUMER",
+                $"Unsupported consumer: {inboxMessage.ConsumerName}")
             .WithData("ConsumerName", inboxMessage.ConsumerName);
     }
 }

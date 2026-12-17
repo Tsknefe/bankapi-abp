@@ -199,8 +199,8 @@ public class InboxProcessorWorker : BackgroundService, ITransientDependency
         {
             cancellationToken.ThrowIfCancellationRequested();
 
+            // DispatchAsync başarılı olunca mesajı Processed olarak işaretler.
             await dispatcher.DispatchAsync(actualInboxMessageId);
-            await inboxManager.MarkProcessedAsync(actualInboxMessageId);
 
             sw.Stop();
             InboxMetrics.MessagesProcessed.Add(1);
