@@ -1,6 +1,6 @@
-﻿using Microsoft.OpenApi.Models;
-using Swashbuckle.AspNetCore.SwaggerGen;
 using System.Collections.Generic;
+using Microsoft.OpenApi;
+using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace BankApiAbp.Swagger;
 
@@ -8,7 +8,7 @@ public class IdempotencyHeaderOperationFilter : IOperationFilter
 {
     public void Apply(OpenApiOperation operation, OperationFilterContext context)
     {
-        operation.Parameters ??= new List<OpenApiParameter>();
+        operation.Parameters ??= new List<IOpenApiParameter>();
 
         operation.Parameters.Add(new OpenApiParameter
         {
@@ -18,7 +18,7 @@ public class IdempotencyHeaderOperationFilter : IOperationFilter
             Description = "Idempotency key for safe retry",
             Schema = new OpenApiSchema
             {
-                Type = "string"
+                Type = JsonSchemaType.String
             }
         });
     }
