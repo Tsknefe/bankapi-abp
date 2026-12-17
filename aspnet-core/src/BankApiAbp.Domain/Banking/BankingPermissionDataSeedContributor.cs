@@ -32,6 +32,7 @@ public class BankingPermissionDataSeedContributor : IDataSeedContributor, ITrans
     }
 
     // Müşterinin kendi verisi üzerinde yapabildiği işlemler.
+    // Kart açma serbest ama limit sunucuda belirlenir.
     // Para yaratan (Deposit, SetInitialBalance, SetLimit) ve tüm sistemi gören
     // (AdminList, Events) izinler bilerek bu listede yok.
     public static readonly string[] CustomerPermissions =
@@ -51,12 +52,14 @@ public class BankingPermissionDataSeedContributor : IDataSeedContributor, ITrans
         BankingPermissions.Accounts.Summary,
 
         BankingPermissions.DebitCards.Default,
+        BankingPermissions.DebitCards.Create,
         BankingPermissions.DebitCards.Read,
         BankingPermissions.DebitCards.List,
         BankingPermissions.DebitCards.Spend,
         BankingPermissions.DebitCards.SpendSummary,
 
         BankingPermissions.CreditCards.Default,
+        BankingPermissions.CreditCards.Create,
         BankingPermissions.CreditCards.Read,
         BankingPermissions.CreditCards.List,
         BankingPermissions.CreditCards.Spend,
@@ -76,10 +79,8 @@ public class BankingPermissionDataSeedContributor : IDataSeedContributor, ITrans
         BankingPermissions.Accounts.Deposit,
         BankingPermissions.Accounts.SetInitialBalance,
 
-        BankingPermissions.DebitCards.Create,
         BankingPermissions.DebitCards.AdminList,
 
-        BankingPermissions.CreditCards.Create,
         BankingPermissions.CreditCards.AdminList,
         BankingPermissions.CreditCards.SetLimit,
 

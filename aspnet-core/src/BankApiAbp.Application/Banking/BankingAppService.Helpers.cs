@@ -23,6 +23,43 @@ public partial class BankingAppService
         return cardNo;
     }
 
+    // Personel izni olmadan açılan kredi kartlarına verilen limit.
+    private const decimal DefaultCreditCardLimit = 10_000m;
+
+    private static bool IsLuhnValid(string digits)
+    {
+        var sum = 0;
+        var doubleIt = false;
+
+        for (var i = digits.Length - 1; i >= 0; i--)
+        {
+            var d = digits[i] - '0';
+            if (doubleIt)
+            {
+                d *= 2;
+                if (d > 9) d -= 9;
+            }
+
+            sum += d;
+            doubleIt = !doubleIt;
+        }
+
+        return sum % 10 == 0;
+    }
+
+    private void ValidateNewCard(string cardNo, DateTime expireAt, string? cvv)
+    {
+        if (!IsLuhnValid(cardNo))
+            throw new UserFriendlyException("Kart numarası geçersiz (Luhn kontrolü başarısız).");
+
+        if (expireAt <= Clock.Now)
+            throw new UserFriendlyException("Son kullanma tarihi gelecekte olmalı.");
+
+        cvv = (cvv ?? "").Trim();
+        if (cvv.Length < 3 || cvv.Length > 4 || !cvv.All(char.IsDigit))
+            throw new UserFriendlyException("CVV 3 veya 4 haneli ve sadece rakamlardan oluşmalı.");
+    }
+
     private Guid CurrentUserIdOrThrow()
     {
         if (!CurrentUser.IsAuthenticated)

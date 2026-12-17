@@ -26,6 +26,13 @@ public partial class BankingAppService
 
         _ = await GetCustomerOwnedAsync(input.CustomerId);
 
+        // Başlangıç bakiyesi dışarıdan para getirmek demek; müşteri kendisi belirleyemez.
+        if (input.InitialBalance < 0)
+            throw new UserFriendlyException("Başlangıç bakiyesi negatif olamaz.");
+
+        if (input.InitialBalance > 0)
+            await AuthorizationService.CheckAsync(BankingPermissions.Accounts.SetInitialBalance);
+
         var accountsQ = await _accounts.GetQueryableAsync();
         var customersQ = await _customers.GetQueryableAsync();
 

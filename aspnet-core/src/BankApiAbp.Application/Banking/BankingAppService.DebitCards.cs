@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Authorization;
+using Volo.Abp.Domain.Repositories;
 
 namespace BankApiAbp.Banking;
 
@@ -21,21 +22,13 @@ public partial class BankingAppService
         var userId = CurrentUserIdOrThrow();
 
         var cardNo = NormalizeCardNo(input.CardNo);
+        ValidateNewCard(cardNo, input.ExpireAt, input.Cvv);
         _ = await GetAccountOwnedAsync(input.AccountId);
 
-        var debitCardsQ = await _debitCards.GetQueryableAsync();
-        var accountsQ = await _accounts.GetQueryableAsync();
-        var customersQ = await _customers.GetQueryableAsync();
-
-        var cardExistsForUser = await AsyncExecuter.AnyAsync(
-            from dc in debitCardsQ
-            join a in accountsQ on dc.AccountId equals a.Id
-            join c in customersQ on a.CustomerId equals c.Id
-            where c.UserId == userId && dc.CardNo == cardNo
-            select dc.Id
-        );
-
-        if (cardExistsForUser)
+        // Kart numarası sistem genelinde tekil olmalı. Sadece kullanıcı bazında
+        // kontrol edilirse kart numarasıyla yapılan aramalar başka kullanıcının
+        // kartını bulabilir.
+        if (await _debitCards.AnyAsync(x => x.CardNo == cardNo))
             throw new UserFriendlyException("Bu debit kart numarası zaten mevcut.");
 
         var card = new DebitCard(

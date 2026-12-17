@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Authorization;
+using Volo.Abp.Domain.Repositories;
 
 namespace BankApiAbp.Banking;
 
@@ -21,20 +22,16 @@ public partial class BankingAppService
         var userId = CurrentUserIdOrThrow();
 
         var cardNo = NormalizeCardNo(input.CardNo);
+        ValidateNewCard(cardNo, input.ExpireAt, input.Cvv);
         _ = await GetCustomerOwnedAsync(input.CustomerId);
 
-        var creditCardsQ = await _creditCards.GetQueryableAsync();
-        var customersQ = await _customers.GetQueryableAsync();
-
-        var cardExistsForUser = await AsyncExecuter.AnyAsync(
-            from cc in creditCardsQ
-            join c in customersQ on cc.CustomerId equals c.Id
-            where c.UserId == userId && cc.CardNo == cardNo
-            select cc.Id
-        );
-
-        if (cardExistsForUser)
+        if (await _creditCards.AnyAsync(x => x.CardNo == cardNo))
             throw new UserFriendlyException("Bu kredi kart numarası zaten mevcut.");
+
+        // Kredi limiti bankanın verdiği borçtur; müşteri kendi limitini belirleyemez.
+        var limit = await AuthorizationService.IsGrantedAsync(BankingPermissions.CreditCards.SetLimit)
+            ? input.Limit
+            : Math.Min(input.Limit, DefaultCreditCardLimit);
 
         var card = new CreditCard(
             GuidGenerator.Create(),
@@ -42,7 +39,7 @@ public partial class BankingAppService
             cardNo,
             input.ExpireAt,
             input.Cvv,
-            input.Limit
+            limit
         );
 
         await _creditCards.InsertAsync(card, autoSave: true);
