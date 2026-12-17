@@ -64,3 +64,27 @@ You can see the following resources to learn more about your solution and the AB
 
 * [Web Application Development Tutorial](https://abp.io/docs/latest/tutorials/book-store/part-01?UI=Blazor&DB=EF)
 * [Application Startup Template Structure](https://abp.io/docs/latest/solution-templates/layered-web-application)
+
+## Production yapılandırması
+
+`Development`, `Test` ve `RateLimitTest` dışındaki ortamlarda uygulama, repodaki geliştirme
+değerleriyle başlamayı reddeder (`ProductionConfigurationGuard`). Aşağıdaki değerler ortam
+değişkenleriyle verilmelidir:
+
+| Ortam değişkeni | Açıklama |
+|---|---|
+| `ConnectionStrings__Default` | Geliştirme şifresi (`bankpass`) olmayan bağlantı cümlesi |
+| `StringEncryption__DefaultPassPhrase` | Repodakinden farklı, gizli bir değer |
+| `AuthServer__Authority` | Uygulamanın dışarıdan erişilen HTTPS adresi (token issuer) |
+| `AuthServer__CertificatePath` | OpenIddict imzalama/şifreleme sertifikası (varsayılan: `openiddict.pfx`) |
+| `AuthServer__CertificatePassPhrase` | Sertifika şifresi |
+| `RabbitMQ__Connections__Default__UserName` / `__Password` | `guest` dışında bir kullanıcı |
+
+Sertifika üretmek için örnek:
+
+```bash
+dotnet dev-certs https -v -ep openiddict.pfx -p <sifre>
+```
+
+`openiddict.pfx` `.gitignore` içindedir; repoya eklenmemelidir. Production'da OpenIddict
+sadece HTTPS isteklerini kabul eder ve token isteklerinde kayıtlı bir `client_id` zorunludur.

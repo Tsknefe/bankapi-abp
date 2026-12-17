@@ -1,0 +1,50 @@
+using System;
+using System.Collections.Generic;
+using Microsoft.Extensions.Configuration;
+
+namespace BankApiAbp;
+
+/// <summary>
+/// Development/Test dışındaki ortamlarda uygulama, repoya commit'lenmiş geliştirme
+/// sırlarıyla ya da eksik ayarlarla açılmaya çalışırsa başlamadan durdurulur.
+/// Gerçek değerler ortam değişkenleriyle verilmeli, örneğin:
+///   ConnectionStrings__Default, StringEncryption__DefaultPassPhrase,
+///   AuthServer__CertificatePassPhrase, RabbitMQ__Connections__Default__Password
+/// </summary>
+public static class ProductionConfigurationGuard
+{
+    // appsettings.json içinde repoda duran geliştirme değerleri.
+    private const string DevStringEncryptionPassPhrase = "NDa6g77AeFycnY5Z";
+    private const string DevDatabasePassword = "Password=bankpass";
+
+    public static void Validate(IConfiguration configuration)
+    {
+        var problems = new List<string>();
+
+        var passPhrase = configuration["StringEncryption:DefaultPassPhrase"];
+        if (string.IsNullOrWhiteSpace(passPhrase) || passPhrase == DevStringEncryptionPassPhrase)
+            problems.Add("StringEncryption:DefaultPassPhrase geliştirme değerinde ya da boş.");
+
+        var connectionString = configuration.GetConnectionString("Default");
+        if (string.IsNullOrWhiteSpace(connectionString) ||
+            connectionString.Contains(DevDatabasePassword, StringComparison.OrdinalIgnoreCase))
+            problems.Add("ConnectionStrings:Default geliştirme şifresini içeriyor ya da boş.");
+
+        if (string.IsNullOrWhiteSpace(configuration["AuthServer:CertificatePassPhrase"]))
+            problems.Add("AuthServer:CertificatePassPhrase tanımlı değil (openiddict.pfx için gerekli).");
+
+        if (string.IsNullOrWhiteSpace(configuration["AuthServer:Authority"]))
+            problems.Add("AuthServer:Authority tanımlı değil.");
+
+        var rabbitUser = configuration["RabbitMQ:Connections:Default:UserName"];
+        if (string.Equals(rabbitUser, "guest", StringComparison.OrdinalIgnoreCase))
+            problems.Add("RabbitMQ varsayılan 'guest' kullanıcısıyla yapılandırılmış.");
+
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "Production yapılandırması güvenli değil:" + Environment.NewLine +
+                " - " + string.Join(Environment.NewLine + " - ", problems));
+        }
+    }
+}

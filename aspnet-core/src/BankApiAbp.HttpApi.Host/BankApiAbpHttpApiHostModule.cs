@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.OpenApi.Models;
 using OpenIddict.Abstractions;
 using OpenIddict.Validation.AspNetCore;
@@ -40,6 +41,7 @@ using Volo.Abp.DistributedLocking;
 using Volo.Abp.EventBus.RabbitMq;
 using Volo.Abp.Localization;
 using Volo.Abp.Modularity;
+using Volo.Abp.OpenIddict;
 using Volo.Abp.Security.Claims;
 using Volo.Abp.Swashbuckle;
 using Volo.Abp.UI.Navigation.Urls;
@@ -79,10 +81,40 @@ public class BankApiAbpHttpApiHostModule : AbpModule
 
         PreConfigure<OpenIddictServerBuilder>(builder =>
         {
+            // Password grant sadece kayıtlı client'larla (ör. BankApiAbp_Swagger) kullanılabilir.
+            // AcceptAnonymousClients kaldırıldı: client_id göndermeyen istekler token alamaz.
             builder.AllowPasswordFlow();
-            builder.AcceptAnonymousClients();
         });
+
+        var hostingEnvironment = context.Services.GetHostingEnvironment();
+        var configuration = context.Services.GetConfiguration();
+
+        if (!IsLocalEnvironment(hostingEnvironment))
+        {
+            ProductionConfigurationGuard.Validate(configuration);
+
+            // Geliştirme sertifikaları her makinede yeniden üretilir ve paylaşılmaz;
+            // production'da token'lar gerçek bir sertifikayla imzalanmalı.
+            PreConfigure<AbpOpenIddictAspNetCoreOptions>(options =>
+            {
+                options.AddDevelopmentEncryptionAndSigningCertificate = false;
+            });
+
+            PreConfigure<OpenIddictServerBuilder>(builder =>
+            {
+                builder.AddProductionEncryptionAndSigningCertificate(
+                    configuration["AuthServer:CertificatePath"] ?? "openiddict.pfx",
+                    configuration["AuthServer:CertificatePassPhrase"]!);
+
+                builder.SetIssuer(new Uri(configuration["AuthServer:Authority"]!));
+            });
+        }
     }
+
+    private static bool IsLocalEnvironment(IWebHostEnvironment env)
+        => env.IsDevelopment() ||
+           env.IsEnvironment("Test") ||
+           env.IsEnvironment("RateLimitTest");
 
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
@@ -102,11 +134,6 @@ public class BankApiAbpHttpApiHostModule : AbpModule
         context.Services.AddHostedService<InboxProcessorWorker>();
         context.Services.AddSingleton<TestFaultInjection>();
 
-        Configure<OpenIddictServerBuilder>(builder =>
-        {
-            builder.AddDevelopmentEncryptionCertificate()
-                   .AddDevelopmentSigningCertificate();
-        });
 
         Configure<AbpAntiForgeryOptions>(options =>
         {
