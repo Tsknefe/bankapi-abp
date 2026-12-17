@@ -147,11 +147,16 @@ public partial class BankingAppService
         var ctx = _http.HttpContext;
         if (ctx == null) throw new BusinessException("HTTP_CONTEXT_MISSING");
 
+        // Anahtar sadece header'dan alınır: query string erişim loglarına,
+        // proxy'lere ve tarayıcı geçmişine düşer.
         var headerKey = ctx.Request.Headers["Idempotency-Key"].FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(headerKey)) return headerKey.Trim();
-
-        var queryKey = ctx.Request.Query["idemKey"].FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(queryKey)) return queryKey.Trim();
+        if (!string.IsNullOrWhiteSpace(headerKey))
+        {
+            headerKey = headerKey.Trim();
+            if (headerKey.Length > 128)
+                throw new BusinessException("IDEMPOTENCY_KEY_TOO_LONG");
+            return headerKey;
+        }
 
         throw new BusinessException("IDEMPOTENCY_KEY_REQUIRED")
             .WithData("operation", operation);

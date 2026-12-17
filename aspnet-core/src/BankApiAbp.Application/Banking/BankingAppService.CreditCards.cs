@@ -57,7 +57,9 @@ public partial class BankingAppService
         var key = GetIdempotencyKeyOrThrow(operation);
 
         var cardNo = NormalizeCardNo(input.CardNo);
-        var requestHash = BuildRequestHash(cardNo, input.Amount, input.Description, input.Cvv);
+        var requestHash = BuildRequestHash(cardNo, input.Amount, input.Description);
+        // CVV bilerek hash'e katılmıyor: salt'sız SHA256 içinde 3-4 haneli CVV
+        // kaba kuvvetle geri bulunabilir ve idempotency tablosunda saklanır.
 
         var (isDuplicate, record) = await _idem.TryBeginAsync(userId, operation, key, requestHash);
 
