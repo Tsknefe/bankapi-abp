@@ -1,0 +1,169 @@
+# BankApiAbp
+
+[![CI](https://github.com/Tsknefe/bankapi-abp/actions/workflows/ci.yml/badge.svg)](https://github.com/Tsknefe/bankapi-abp/actions/workflows/ci.yml)
+
+A banking and payment backend built from scratch on **.NET 10** and **ABP Framework 10**. It covers customers, accounts, transfers, debit and credit cards. The focus is **correctness under concurrency and failure**: money must never be created, lost or moved twice, even when requests are retried, run in parallel or fail halfway.
+
+> **Scope:** This is an engineering project, not a licensed payment institution. It does not connect to real payment networks and must not hold real money. The patterns used here (idempotency, locking, outbox/inbox, risk checks) are the same ones real payment systems rely on.
+
+## Tech stack
+
+| Area | Technology |
+|---|---|
+| Runtime | .NET 10, ASP.NET Core, ABP Framework 10 (DDD, layered) |
+| Database | PostgreSQL 16, EF Core 10 (row locks with `SELECT … FOR UPDATE`, optimistic concurrency) |
+| Cache and locking | Redis (distributed cache, distributed locks via `DistributedLock.Redis`, CVV attempt counter) |
+| Messaging | RabbitMQ (ABP distributed event bus) with transactional outbox and inbox |
+| Auth | OpenIddict (OAuth 2.0 / OpenID Connect), ABP permission system |
+| Observability | OpenTelemetry → Collector → Tempo (traces) and Prometheus (metrics) → Grafana; Serilog |
+| Tests and CI | xUnit, integration tests against real PostgreSQL, Redis and RabbitMQ; GitHub Actions |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    C[Client] -->|HTTPS + Bearer token<br/>Idempotency-Key| API[HttpApi.Host<br/>rate limiting, auth]
+    API --> APP[BankingAppService]
+
+    subgraph APP_LAYER[Application layer]
+        APP --> IDEM[Idempotency gate]
+        APP --> LOCK[Distributed lock<br/>per account]
+        APP --> RISK[Risk engine]
+        APP --> RETRY[Retry on deadlock /<br/>serialization failure]
+    end
+
+    LOCK --> REDIS[(Redis)]
+    IDEM --> PG[(PostgreSQL)]
+    RETRY --> PG
+    APP -->|same transaction| OUTBOX[Outbox table]
+    OUTBOX --> MQ[[RabbitMQ]]
+    MQ --> INBOX[Inbox processor]
+    INBOX --> SIDE[Audit log /<br/>notification]
+    SIDE --> PG
+
+    API -.-> OTEL[OpenTelemetry]
+    OTEL -.-> TEMPO[Tempo] & PROM[Prometheus]
+    TEMPO -.-> GRAF[Grafana]
+    PROM -.-> GRAF
+```
+
+### What happens during a transfer
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant API as BankingAppService
+    participant Idem as Idempotency gate
+    participant Redis
+    participant DB as PostgreSQL
+
+    Client->>API: POST /transfer (Idempotency-Key: k1)
+    API->>Idem: TryBegin(user, "transfer", k1, hash(payload))
+    alt key already completed
+        Idem-->>Client: same response as the first time
+    end
+    API->>Redis: lock both accounts (fixed order, no deadlock)
+    API->>DB: SELECT … FOR UPDATE (both rows)
+    API->>DB: risk checks (daily limit, velocity) under the row lock
+    API->>DB: debit + credit, transactions, ledger entries, outbox event
+    API->>DB: COMMIT (one transaction)
+    API->>Idem: mark k1 completed with the response
+    API-->>Client: 200 OK
+```
+
+## Engineering problems and how they are solved
+
+| Problem | Solution | Tests |
+|---|---|---|
+| The client times out and retries: the money must not move twice. | `Idempotency-Key` header. The first request is recorded with a payload hash; repeats return the stored response. A different payload with the same key is rejected. | `IdempotencyTests` |
+| A request fails: the key must not stay locked forever. | Failure is written in a separate unit of work, so the business rollback does not undo it. Failed or stale "processing" records can be taken over with one conditional `UPDATE`. | `SecurityRegressionTests` |
+| Two transfers from the same account run in parallel. | A Redis lock per account (taken in a fixed order by account id, so two opposite transfers cannot deadlock), plus `FOR UPDATE` row locks and a version column. | `ConcurrentTransferTests` |
+| PostgreSQL reports a deadlock or serialization failure. | Automatic retry with increasing delay for SQL states `40P01`, `40001` and optimistic concurrency conflicts. | `RetryTransferTests` |
+| Parallel transfers bypass the daily limit (check-then-act). | The risk engine runs inside the transaction, after the sender's row lock is taken. | `RiskEngineTests` (rule logic) |
+| An event is lost between commit and publish, or delivered twice. | Transactional outbox. On the consumer side, an inbox with retry and replay, plus unique `EventId` constraints so side effects are written once. | `InboxReplayFlowTests`, `InboxEventDispatcherTests` |
+| CVV brute force. | 5 wrong attempts lock the card for 30 minutes (counter in Redis). CVVs are stored as BCrypt hashes and never put into any other hash. | — |
+| The ledger does not match the balances. | Every money movement (deposit, withdraw, transfer, card spend, card payment) writes double-entry ledger records. | — |
+
+## Security hardening
+
+These came out of a dedicated security review of the code base:
+
+- **Permissions:** Admin-only endpoints such as event replay require an explicit permission. A default `customer` role is created for self-registered users. It has no money-creating permissions: initial balance, deposits and credit limits are staff-only.
+- **Input validation:** IBAN (ISO 13616 mod-97) and Turkish national ID number are validated. IBANs and card numbers are unique across the system. Card numbers are Luhn-checked and masked in admin and transaction lists.
+- **Production config guard:** Outside `Development` and `Test`, the app refuses to start with the development secrets committed to this repo (database password, encryption passphrase, RabbitMQ `guest`) or without a real signing certificate. Token requests need a registered `client_id`.
+- **Dependencies:** `dotnet list package --vulnerable` reports no known vulnerabilities, and CI fails if one appears.
+
+## Running locally
+
+Requirements: .NET 10 SDK, Docker, Node.js (for `abp install-libs`).
+
+```bash
+# 1. Start PostgreSQL (port 5434), Redis and RabbitMQ
+docker compose up -d
+docker run -d --name bank-redis -p 6379:6379 redis:7
+docker run -d --name bank-rabbit -p 5672:5672 -p 15672:15672 rabbitmq:3-management
+
+# 2. Create the database and seed demo data
+cd aspnet-core/src/BankApiAbp.DbMigrator
+dotnet run
+
+# 3. Install UI libraries (used by the login page) and run the API
+cd ../BankApiAbp.HttpApi.Host
+abp install-libs
+dotnet run
+```
+
+Open `https://localhost:44389/swagger` and sign in with `admin` / `Admin123*` (development seed data only).
+
+Optional observability stack (Tempo, Prometheus, Grafana on port 3000):
+
+```bash
+docker compose -f aspnet-core/observability/docker-compose.yml up -d
+```
+
+### Tests
+
+With the services above running:
+
+```bash
+cd aspnet-core
+dotnet test
+```
+
+The suite covers domain unit tests, EF Core tests and end-to-end HTTP integration tests that run against real PostgreSQL, Redis and RabbitMQ. The same steps run in GitHub Actions on every pull request.
+
+## Project structure
+
+```
+aspnet-core/
+├── src/
+│   ├── BankApiAbp.Domain.Shared/       permissions, enums, IBAN/ID validators
+│   ├── BankApiAbp.Domain/              entities (Account, Customer, cards, ledger, inbox), seeders
+│   ├── BankApiAbp.Application/         BankingAppService, idempotency, risk engine, messaging
+│   ├── BankApiAbp.EntityFrameworkCore/ DbContext, configurations, migrations
+│   ├── BankApiAbp.HttpApi.Host/        API host, auth, rate limiting, OpenTelemetry
+│   └── BankApiAbp.DbMigrator/          applies migrations and seeds data
+├── test/                               unit, EF Core and HTTP integration tests
+└── observability/                      OpenTelemetry Collector, Tempo, Prometheus, Grafana
+```
+
+Production configuration (environment variables, certificate) is described in [`aspnet-core/README.md`](aspnet-core/README.md).
+
+---
+
+## Türkçe özet
+
+**BankApiAbp**, .NET 10 ve ABP Framework 10 ile sıfırdan geliştirilmiş bir bankacılık ve ödeme altyapısıdır: müşteri, hesap, transfer, banka kartı ve kredi kartı. Asıl odak, eşzamanlılık ve hata durumlarında doğruluktur. İstek tekrarlansa, paralel gelse ya da yarıda kesilse bile para yoktan var olmamalı, kaybolmamalı ve iki kez hareket etmemelidir.
+
+Öne çıkanlar:
+- **Idempotency:** aynı istek iki kez işlenmez.
+- **Kilitler:** Redis dağıtık kilit ve PostgreSQL satır kilidi.
+- **Otomatik yeniden deneme:** deadlock ve serialization hatalarında.
+- **Risk motoru:** kilit altında çalışır.
+- **Outbox/inbox:** event'ler kaybolmaz, tekrar teslim edilse bile tek kez işlenir.
+- **Ledger:** her para hareketi için çift taraflı kayıt.
+- **Güvenlik sertleştirmesi:** yetkiler, CVV deneme kilidi, IBAN ve TC doğrulaması, production yapılandırma kontrolü.
+- **İzlenebilirlik:** OpenTelemetry ile uçtan uca izleme.
+- **Testler:** gerçek servislerle çalışan entegrasyon testleri ve GitHub Actions ile CI.
+
+Bu proje eğitim ve portföy amaçlıdır; lisanslı bir ödeme kuruluşu değildir ve gerçek parayla kullanılmamalıdır.
