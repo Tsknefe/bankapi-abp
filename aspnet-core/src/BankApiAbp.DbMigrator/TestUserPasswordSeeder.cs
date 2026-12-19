@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Linq;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Volo.Abp.Authorization.Permissions;
 using Volo.Abp.DependencyInjection;
@@ -76,8 +75,7 @@ public class TestUserPasswordSeeder : ITransientDependency
                 "admin");
 
             var createRoleResult = await _roleManager.CreateAsync(adminRole);
-            createRoleResult.Succeeded.Should().BeTrue(
-                string.Join(" | ", createRoleResult.Errors.Select(x => $"{x.Code}:{x.Description}")));
+            EnsureSucceeded(createRoleResult, "admin rolü oluşturulamadı");
         }
 
         return adminRole;
@@ -99,8 +97,7 @@ public class TestUserPasswordSeeder : ITransientDependency
             user = new IdentityUser(Guid.NewGuid(), username, email);
 
             var createResult = await _userManager.CreateAsync(user, password);
-            createResult.Succeeded.Should().BeTrue(
-                string.Join(" | ", createResult.Errors.Select(x => $"{x.Code}:{x.Description}")));
+            EnsureSucceeded(createResult, "kullanıcı oluşturulamadı");
 
             _logger.LogInformation("Runtime user created: {Username}", username);
         }
@@ -121,8 +118,7 @@ public class TestUserPasswordSeeder : ITransientDependency
             }
 
             var addPasswordResult = await _userManager.AddPasswordAsync(user, password);
-            addPasswordResult.Succeeded.Should().BeTrue(
-                string.Join(" | ", addPasswordResult.Errors.Select(x => $"{x.Code}:{x.Description}")));
+            EnsureSucceeded(addPasswordResult, "şifre atanamadı");
 
             _logger.LogInformation("Runtime user password reset: {Username}", username);
         }
@@ -134,8 +130,7 @@ public class TestUserPasswordSeeder : ITransientDependency
             if (!inRole)
             {
                 var addRoleResult = await _userManager.AddToRoleAsync(user, roleName);
-                addRoleResult.Succeeded.Should().BeTrue(
-                    string.Join(" | ", addRoleResult.Errors.Select(x => $"{x.Code}:{x.Description}")));
+                EnsureSucceeded(addRoleResult, "kullanıcı role eklenemedi");
             }
 
             await _permissionDataSeeder.SeedAsync(
@@ -169,6 +164,17 @@ public class TestUserPasswordSeeder : ITransientDependency
                     BankingPermissions.CreditCards.Spend,
                     BankingPermissions.CreditCards.Pay,
                     BankingPermissions.CreditCards.SpendSummary                });
+        }
+    }
+
+    // Üretim kodunda test kütüphanesi (FluentAssertions) kullanmamak için düz kontrol.
+    private static void EnsureSucceeded(Microsoft.AspNetCore.Identity.IdentityResult result, string what)
+    {
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Seed başarısız, {what}: " +
+                string.Join(" | ", result.Errors.Select(x => $"{x.Code}:{x.Description}")));
         }
     }
 }

@@ -14,9 +14,9 @@ public class TransferNotificationLog : CreationAuditedEntity<Guid>
     public string? Description { get; protected set; }
     public string? IdempotencyKey { get; protected set; }
     public DateTime OccurredAtUtc { get; protected set; }
-    public string Channel { get; protected set; }
-    public string Status { get; protected set; }
-    public string EventName { get; protected set; }
+    public string Channel { get; protected set; } = null!;
+    public string Status { get; protected set; } = null!;
+    public string EventName { get; protected set; } = null!;
 
     protected TransferNotificationLog()
     {
