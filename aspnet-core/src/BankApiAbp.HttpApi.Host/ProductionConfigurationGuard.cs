@@ -16,6 +16,7 @@ public static class ProductionConfigurationGuard
     // appsettings.json içinde repoda duran geliştirme değerleri.
     private const string DevStringEncryptionPassPhrase = "NDa6g77AeFycnY5Z";
     private const string DevDatabasePassword = "Password=bankpass";
+    private const string DevWebhookSecret = "local-dev-webhook-secret";
 
     public static void Validate(IConfiguration configuration)
     {
@@ -39,6 +40,13 @@ public static class ProductionConfigurationGuard
         var rabbitUser = configuration["RabbitMQ:Connections:Default:UserName"];
         if (string.Equals(rabbitUser, "guest", StringComparison.OrdinalIgnoreCase))
             problems.Add("RabbitMQ varsayılan 'guest' kullanıcısıyla yapılandırılmış.");
+
+        foreach (var provider in configuration.GetSection("PaymentWebhooks:Providers").GetChildren())
+        {
+            var secret = provider["Secret"];
+            if (string.IsNullOrWhiteSpace(secret) || secret == DevWebhookSecret || secret.Length < 32)
+                problems.Add($"PaymentWebhooks:Providers:{provider.Key}:Secret geliştirme değerinde ya da 32 karakterden kısa.");
+        }
 
         if (problems.Count > 0)
         {

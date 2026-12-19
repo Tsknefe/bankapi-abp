@@ -26,6 +26,10 @@
     "Error:CreditCardNotActive": "Kredi kartı aktif değil.",
     "Error:CreditCardExpired": "Kredi kartının süresi dolmuş.",
     "Error:CreditCardInvalidCvv": "CVV hatalı.",
-    "Error:DailyLimitInvalid": "Günlük limit sıfırdan büyük olmalıdır."
+    "Error:DailyLimitInvalid": "Günlük limit sıfırdan büyük olmalıdır.",
+    "Permission:Accounts.TopUp": "Ödeme sağlayıcısı ile bakiye yükleme",
+    "Error:TOPUP_AMOUNT_INVALID": "Yükleme tutarı 0'dan büyük, en fazla 100.000 ve en fazla 2 ondalık basamaklı olmalıdır.",
+    "Error:TOPUP_PROVIDER_UNKNOWN": "Ödeme sağlayıcısı yapılandırılmamış.",
+    "Error:TOPUP_ACCOUNT_NOT_ACTIVE": "Bakiye yalnızca aktif hesaplara yüklenebilir."
   }
 }

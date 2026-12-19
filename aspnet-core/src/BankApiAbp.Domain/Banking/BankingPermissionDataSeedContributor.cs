@@ -50,6 +50,7 @@ public class BankingPermissionDataSeedContributor : IDataSeedContributor, ITrans
         BankingPermissions.Accounts.Withdraw,
         BankingPermissions.Accounts.Statement,
         BankingPermissions.Accounts.Summary,
+        BankingPermissions.Accounts.TopUp,
 
         BankingPermissions.DebitCards.Default,
         BankingPermissions.DebitCards.Create,

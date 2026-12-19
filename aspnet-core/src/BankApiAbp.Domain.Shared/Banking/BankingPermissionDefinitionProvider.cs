@@ -25,6 +25,7 @@ public class BankingPermissionDefinitionProvider : PermissionDefinitionProvider
         AddChildIfNotExists(group, accounts, BankingPermissions.Accounts.Withdraw, L("Permission:Withdraw"));
         AddChildIfNotExists(group, accounts, BankingPermissions.Accounts.Statement, L("Permission:Statement"));
         AddChildIfNotExists(group, accounts, BankingPermissions.Accounts.Summary, L("Permission:Summary"));
+        AddChildIfNotExists(group, accounts, BankingPermissions.Accounts.TopUp, L("Permission:Accounts.TopUp"));
         AddChildIfNotExists(group, accounts, BankingPermissions.Accounts.SetInitialBalance, L("Permission:Accounts.SetInitialBalance"));
 
         var debit = GetOrAddPermission(group, BankingPermissions.DebitCards.Default, L("Permission:DebitCards"));
