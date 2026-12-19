@@ -26,6 +26,10 @@
     "Error:CreditCardNotActive": "The credit card is not active.",
     "Error:CreditCardExpired": "The credit card has expired.",
     "Error:CreditCardInvalidCvv": "The CVV is incorrect.",
-    "Error:DailyLimitInvalid": "The daily limit must be greater than zero."
+    "Error:DailyLimitInvalid": "The daily limit must be greater than zero.",
+    "Permission:Accounts.TopUp": "Top up via payment provider",
+    "Error:TOPUP_AMOUNT_INVALID": "Top-up amount must be greater than 0, at most 100,000 and have at most 2 decimal places.",
+    "Error:TOPUP_PROVIDER_UNKNOWN": "The payment provider is not configured.",
+    "Error:TOPUP_ACCOUNT_NOT_ACTIVE": "Top-ups can only be made to active accounts."
   }
 }
