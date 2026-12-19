@@ -1,4 +1,4 @@
-using System.Net.Http.Headers;
+﻿using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BankApiAbp.HttpApi.Tests.Infrastructure;
@@ -34,6 +34,36 @@ public class IdentifierValidationTests
         var body = await res.Content.ReadAsStringAsync();
         res.IsSuccessStatusCode.Should().BeFalse(body);
         body.Should().Contain("INVALID_TCKN");
+    }
+
+    [Theory]
+    [InlineData("tr", "T.C. kimlik numarası geçersiz.")]
+    [InlineData("en", "The national ID number is invalid.")]
+    public async Task Business_Error_Has_Readable_Localized_Message(string culture, string expected)
+    {
+        await AuthorizeAsync();
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/api/app/banking/customer")
+        {
+            Content = JsonContent.Create(new
+            {
+                name = $"Invalid TC {Guid.NewGuid():N}",
+                tcNo = "12345678901",
+                birthDate = "1995-01-01",
+                birthPlace = "Eskisehir"
+            })
+        };
+        req.Headers.AcceptLanguage.ParseAdd(culture);
+
+        var res = await _client.SendAsync(req);
+        var body = await res.Content.ReadAsStringAsync();
+
+        using var doc = JsonDocument.Parse(body);
+        var error = doc.RootElement.GetProperty("error");
+        error.GetProperty("code").GetString().Should().Be("INVALID_TCKN");
+
+        // Önceden burada genel "An internal error occurred during your request!" dönüyordu.
+        error.GetProperty("message").GetString().Should().Be(expected, body);
     }
 
     [Fact]

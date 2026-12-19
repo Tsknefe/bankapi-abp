@@ -65,8 +65,8 @@ public class CreditCard : FullAuditedAggregateRoot<Guid>
     }
     public void SetCvv(string cvv)
     {
-        if (string.IsNullOrWhiteSpace(cvv)) throw new BusinessException("Cvv Required");
-        if (cvv.Length < 3 || cvv.Length > 4) throw new BusinessException("Cvv Invalid");
+        if (string.IsNullOrWhiteSpace(cvv)) throw new BusinessException("CvvRequired");
+        if (cvv.Length < 3 || cvv.Length > 4) throw new BusinessException("CvvInvalid");
 
         CvvHash = BCrypt.Net.BCrypt.HashPassword(cvv);
     }
