@@ -170,6 +170,8 @@ public class Program
                         .AddRuntimeInstrumentation()
                         .AddMeter(InboxMetrics.MeterName)
                         .AddMeter(BankingAppService.MeterName)
+                        .AddMeter(BankApiAbp.Payments.PaymentWebhookProcessor.MeterName)
+                        .AddMeter(BankApiAbp.Reconciliation.LedgerReconciliationService.MeterName)
                         .AddPrometheusExporter()
                         .AddOtlpExporter(options =>
                         {

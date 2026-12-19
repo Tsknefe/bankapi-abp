@@ -82,7 +82,49 @@ sequenceDiagram
 | Parallel transfers bypass the daily limit (check-then-act). | The risk engine runs inside the transaction, after the sender's row lock is taken. | `RiskEngineTests` (rule logic) |
 | An event is lost between commit and publish, or delivered twice. | Transactional outbox. On the consumer side, an inbox with retry and replay, plus unique `EventId` constraints so side effects are written once. | `InboxReplayFlowTests`, `InboxEventDispatcherTests` |
 | CVV brute force. | 5 wrong attempts lock the card for 30 minutes (counter in Redis). CVVs are stored as BCrypt hashes and never put into any other hash. | — |
-| The ledger does not match the balances. | Every money movement (deposit, withdraw, transfer, card spend, card payment) writes double-entry ledger records. | — |
+| The ledger does not match the balances. | Every money movement (deposit, withdraw, transfer, card spend, card payment, top-up) writes a ledger record with the balance after it, in the same transaction. A scheduled reconciliation job checks that each balance equals its last ledger entry and that the ledger chain adds up. | `ReconciliationTests` |
+| A payment provider confirms a top-up: the webhook can be forged, replayed, delivered twice or in parallel. | HMAC-SHA256 signature over timestamp + raw body (5-minute window, constant-time compare). Each `(provider, eventId)` is stored under a unique index, the top-up row is locked with `FOR UPDATE`, and money is credited only to a pending top-up whose amount and currency match exactly. | `PaymentWebhookTests`, `PaymentWebhookSignatureTests` |
+
+## Top-ups via a payment provider
+
+Money is never added just because a user asks for it. The flow mirrors how licensed payment providers work:
+
+1. The user creates a top-up request: `POST /api/app/top-up` `{ "accountId": "...", "amount": 250.00 }`. It is stored as `Pending`; the balance does not change.
+2. The user pays on the provider's page (not part of this project).
+3. The provider calls `POST /api/payments/webhooks/{provider}` with a signed body:
+
+```http
+X-Bank-Signature: t=1766140000,v1=<hex HMAC-SHA256(secret, "{t}.{raw body}")>
+
+{ "eventId": "evt_123", "type": "payment.succeeded", "topUpId": "...",
+  "paymentId": "pay_456", "amount": 250.00, "currency": "TRY" }
+```
+
+| Webhook | Result |
+|---|---|
+| Valid, amount matches, top-up pending | Account credited (transaction + ledger entry), top-up `Completed` |
+| Same `eventId` again (provider retry) | `Duplicate`, nothing changes |
+| Another success event for a completed top-up | `Ignored` |
+| Amount or currency differs, or account closed | Top-up `NeedsReview`, nothing credited |
+| `payment.failed` | Top-up `Failed` |
+| Bad or missing signature, timestamp older than 5 minutes | `401`, nothing recorded |
+
+To try it locally, create a top-up in Swagger and then simulate the provider:
+
+```powershell
+.\aspnet-core\scripts\send-test-webhook.ps1 -TopUpId <id> -Amount 250.00
+```
+
+In production each provider's secret comes from configuration (`PaymentWebhooks__Providers__<name>__Secret`); the startup guard refuses the development secret and secrets shorter than 32 characters.
+
+## Ledger reconciliation
+
+A background job (hourly by default, `Reconciliation:IntervalMinutes`) compares balances with the ledger on a single `REPEATABLE READ` snapshot:
+
+- `BALANCE_MISMATCH`: an account's balance differs from the `BalanceAfter` of its latest ledger entry (the balance was changed without a ledger record).
+- `LEDGER_CHAIN_BREAK`: an entry does not equal the previous entry's balance plus or minus its own amount (a ledger row was edited or one is missing).
+
+It only reports, it never "fixes" money. Every run is stored in `AppReconciliationRuns` and exported as metrics (`ledger_reconciliation_last_issue_count`, `ledger_reconciliation_runs_total`). Staff with `Banking.Reconciliation.Run` can trigger a run with `POST /api/app/reconciliation/run` and read the latest one with `GET /api/app/reconciliation/last`. When several API instances run, a distributed lock makes sure only one of them reconciles at a time.
 
 ## Security hardening
 
@@ -162,6 +204,8 @@ Production configuration (environment variables, certificate) is described in [`
 - **Risk motoru:** kilit altında çalışır.
 - **Outbox/inbox:** event'ler kaybolmaz, tekrar teslim edilse bile tek kez işlenir.
 - **Ledger:** her para hareketi için çift taraflı kayıt.
+- **Mutabakat:** bakiyeler düzenli olarak ledger ile karşılaştırılır; tutarsızlık raporlanır ve metrik olarak izlenir.
+- **Bakiye yükleme:** ödeme sağlayıcısının HMAC imzalı webhook'u ile; tekrar ve paralel teslimde para bir kez yazılır.
 - **Güvenlik sertleştirmesi:** yetkiler, CVV deneme kilidi, IBAN ve TC doğrulaması, production yapılandırma kontrolü.
 - **İzlenebilirlik:** OpenTelemetry ile uçtan uca izleme.
 - **Testler:** gerçek servislerle çalışan entegrasyon testleri ve GitHub Actions ile CI.

@@ -24,6 +24,9 @@ public static class BankingPermissions
         public const string Statement = Default + ".Statement";
         public const string Summary = Default + ".Summary";
 
+        // Ödeme sağlayıcısı üzerinden kendi hesabına bakiye yükleme talebi.
+        public const string TopUp = Default + ".TopUp";
+
         // Personel izni: hesap açılışında başlangıç bakiyesi belirleme.
         public const string SetInitialBalance = Default + ".SetInitialBalance";
     }
@@ -65,6 +68,14 @@ public static class BankingPermissions
     {
         public const string Default = GroupName + ".Events";
         public const string Manage = Default + ".Manage";
+    }
+
+    public static class Reconciliation
+    {
+        public const string Default = GroupName + ".Reconciliation";
+
+        // Personel izni: ledger/bakiye mutabakatını çalıştırma ve sonuçlarını görme.
+        public const string Run = Default + ".Run";
     }
 
     public static class Dashboard

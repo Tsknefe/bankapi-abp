@@ -264,6 +264,7 @@ public class TestDataSeeder : ITransientDependency
             BankingPermissions.Accounts.Statement,
             BankingPermissions.Accounts.Summary,
             BankingPermissions.Accounts.SetInitialBalance,
+            BankingPermissions.Accounts.TopUp,
 
             BankingPermissions.DebitCards.Default,
             BankingPermissions.DebitCards.Create,
@@ -286,6 +287,9 @@ public class TestDataSeeder : ITransientDependency
 
             BankingPermissions.Events.Default,
             BankingPermissions.Events.Manage,
+
+            BankingPermissions.Reconciliation.Default,
+            BankingPermissions.Reconciliation.Run,
 
             BankingPermissions.Transactions.Default,
             BankingPermissions.Transactions.List,
