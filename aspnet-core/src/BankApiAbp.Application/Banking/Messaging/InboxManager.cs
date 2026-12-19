@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -204,6 +204,24 @@ public class InboxManager : IInboxManager, ITransientDependency
 
         var msg = await _inboxRepository.GetAsync(inboxMessageId);
         msg.Requeue();
+
+        await _inboxRepository.UpdateAsync(msg, autoSave: true);
+        await uow.CompleteAsync();
+    }
+
+    public async Task MarkDeadLetteredAsync(
+        Guid inboxMessageId,
+        string error,
+        string? errorCode = null,
+        string? reason = null)
+    {
+        using var activity = InboxTracing.ActivitySource.StartActivity("Inbox.MarkDeadLettered");
+        activity?.SetTag("inbox.message.id", inboxMessageId);
+
+        using var uow = _unitOfWorkManager.Begin(requiresNew: true);
+
+        var msg = await _inboxRepository.GetAsync(inboxMessageId);
+        msg.MarkDeadLettered(error, errorCode, reason);
 
         await _inboxRepository.UpdateAsync(msg, autoSave: true);
         await uow.CompleteAsync();

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Volo.Abp;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.DistributedLocking;
 using Volo.Abp.Domain.Repositories;
@@ -121,7 +122,19 @@ public class InboxProcessorWorker : BackgroundService, ITransientDependency
             if (cancellationToken.IsCancellationRequested)
                 break;
 
-            await ProcessSingleAsync(messageId, cancellationToken);
+            try
+            {
+                await ProcessSingleAsync(messageId, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // Tek bir mesajdaki beklenmeyen hata, aynı partideki diğer mesajları durdurmamalı.
+                _logger.LogError(ex, "Inbox message could not be handled. InboxMessageId={InboxMessageId}", messageId);
+            }
         }
     }
 
@@ -169,13 +182,40 @@ public class InboxProcessorWorker : BackgroundService, ITransientDependency
         activity?.SetTag("inbox.max_retry.count", maxRetryCount);
         activity?.SetTag("inbox.status", status);
 
-        var decision = await inboxManager.TryBeginProcessingAsync(
-            eventId,
-            eventName,
-            consumerName,
-            payloadHash,
-            payloadJson,
-            maxRetryCount);
+        InboxExecutionDecision decision;
+
+        try
+        {
+            decision = await inboxManager.TryBeginProcessingAsync(
+                eventId,
+                eventName,
+                consumerName,
+                payloadHash,
+                payloadJson,
+                maxRetryCount);
+        }
+        catch (BusinessException ex) when (ex.Code == "INBOX_PAYLOAD_MISMATCH")
+        {
+            // Kayıtlı hash, kaydın kendi içeriğiyle uyuşmuyor: kayıt bozulmuş ya da değiştirilmiş.
+            // Tekrar denemek sonucu değiştirmez; mesaj her 10 saniyede bir yeniden seçilmesin diye
+            // hemen dead-letter'a alınır ve inceleme için loglanır.
+            InboxMetrics.MessagesFailed.Add(1);
+            activity?.SetTag("inbox.result", "dead_lettered");
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Code);
+
+            await inboxManager.MarkDeadLetteredAsync(
+                inboxMessageId,
+                "Payload hash does not match the stored payload.",
+                ex.Code,
+                "Payload integrity check failed");
+
+            _logger.LogError(
+                "Inbox message dead-lettered: payload integrity check failed. InboxMessageId={InboxMessageId}, EventId={EventId}",
+                inboxMessageId,
+                eventId);
+
+            return;
+        }
 
         activity?.SetTag("inbox.should_process", decision.ShouldProcess);
 
