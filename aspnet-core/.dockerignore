@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/wwwroot/libs/
+**/Logs/
+**/*.pfx
+**/*.user
+**/.vs/
+**/.idea/
+test/
+observability/
+scripts/
+dump.rdb

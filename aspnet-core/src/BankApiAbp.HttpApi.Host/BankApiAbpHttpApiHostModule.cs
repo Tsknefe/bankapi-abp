@@ -89,6 +89,17 @@ public class BankApiAbpHttpApiHostModule : AbpModule
         var hostingEnvironment = context.Services.GetHostingEnvironment();
         var configuration = context.Services.GetConfiguration();
 
+        if (IsLocalEnvironment(hostingEnvironment) &&
+            configuration.GetValue<bool>("AuthServer:AllowInsecureHttp"))
+        {
+            // Sadece yerel ortamda (ör. docker compose ile http://localhost:8080) düz HTTP üzerinden
+            // token alınabilsin diye. Production'da bu ayar dikkate alınmaz.
+            PreConfigure<OpenIddictServerBuilder>(builder =>
+            {
+                builder.UseAspNetCore().DisableTransportSecurityRequirement();
+            });
+        }
+
         if (!IsLocalEnvironment(hostingEnvironment))
         {
             ProductionConfigurationGuard.Validate(configuration);
