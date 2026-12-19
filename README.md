@@ -95,13 +95,25 @@ These came out of a dedicated security review of the code base:
 
 ## Running locally
 
+### Quick start (Docker only)
+
+Requirements: Docker. Nothing else needs to be installed.
+
+```bash
+docker compose up -d --build
+```
+
+This builds the API and the database migrator, starts PostgreSQL, Redis and RabbitMQ, applies migrations, seeds demo data and starts the API. Open `http://localhost:8080/swagger` and sign in with `admin` / `Admin123*` (development seed data only). The RabbitMQ console is at `http://localhost:15672` (`guest` / `guest`).
+
+The container runs in the `Development` environment and accepts plain HTTP on localhost (`AuthServer__AllowInsecureHttp`). That switch is ignored outside local environments; production still requires HTTPS and a real signing certificate (see [Production configuration](aspnet-core/README.md)).
+
+### Running from source
+
 Requirements: .NET 10 SDK, Docker, Node.js (for `abp install-libs`).
 
 ```bash
 # 1. Start PostgreSQL (port 5434), Redis and RabbitMQ
-docker compose up -d
-docker run -d --name bank-redis -p 6379:6379 redis:7
-docker run -d --name bank-rabbit -p 5672:5672 -p 15672:15672 rabbitmq:3-management
+docker compose up -d postgres redis rabbitmq
 
 # 2. Create the database and seed demo data
 cd aspnet-core/src/BankApiAbp.DbMigrator
@@ -113,7 +125,7 @@ abp install-libs
 dotnet run
 ```
 
-Open `https://localhost:44389/swagger` and sign in with `admin` / `Admin123*` (development seed data only).
+Open `https://localhost:44389/swagger` and sign in with `admin` / `Admin123*`.
 
 Optional observability stack (Tempo, Prometheus, Grafana on port 3000):
 
@@ -123,7 +135,7 @@ docker compose -f aspnet-core/observability/docker-compose.yml up -d
 
 ### Tests
 
-With the services above running:
+With PostgreSQL, Redis and RabbitMQ running (`docker compose up -d postgres redis rabbitmq`):
 
 ```bash
 cd aspnet-core
@@ -165,5 +177,7 @@ Production configuration (environment variables, certificate) is described in [`
 - **Güvenlik sertleştirmesi:** yetkiler, CVV deneme kilidi, IBAN ve TC doğrulaması, production yapılandırma kontrolü.
 - **İzlenebilirlik:** OpenTelemetry ile uçtan uca izleme.
 - **Testler:** gerçek servislerle çalışan entegrasyon testleri ve GitHub Actions ile CI.
+
+Tek komutla çalıştırmak için Docker yeterli: `docker compose up -d --build`, ardından `http://localhost:8080/swagger` (admin / Admin123*).
 
 Bu proje eğitim ve portföy amaçlıdır; lisanslı bir ödeme kuruluşu değildir ve gerçek parayla kullanılmamalıdır.

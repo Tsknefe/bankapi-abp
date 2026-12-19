@@ -120,3 +120,43 @@ jobs:
           name: test-results
           path: aspnet-core/test/**/TestResults/*.trx
           if-no-files-found: ignore
+
+  docker-compose-smoke:
+    # docker-compose.yml ile tüm sistemi ayağa kaldırır ve uçtan uca kısa bir kontrol yapar:
+    # migrator başarıyla bitmeli, API token vermeli ve korumalı bir endpoint 200 dönmeli.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start the stack
+        run: docker compose up -d --build
+
+      - name: Wait for the API
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fs http://localhost:8080/swagger/v1/swagger.json > /dev/null; then
+              echo "API is up"; exit 0
+            fi
+            sleep 5
+          done
+          echo "API did not start in time"; exit 1
+
+      - name: Smoke test (token + authorized call)
+        run: |
+          TOKEN=$(curl -fs -X POST http://localhost:8080/connect/token \
+            -d "grant_type=password&client_id=BankApiAbp_Swagger&username=admin&password=Admin123*&scope=BankApiAbp" \
+            | jq -r .access_token)
+          test -n "$TOKEN" && test "$TOKEN" != "null"
+          curl -fs -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/app/banking/my-summary
+          echo
+          docker compose ps -a
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail=200
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
