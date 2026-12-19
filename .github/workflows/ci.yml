@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Aynı branch'e yeni bir push gelirse eski çalışmayı iptal et.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # Entegrasyon testleri gerçek PostgreSQL, Redis ve RabbitMQ kullanıyor.
+    # Port ve kimlik bilgileri appsettings.json ve docker-compose.yml ile aynı.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: bankdb
+          POSTGRES_USER: bankuser
+          POSTGRES_PASSWORD: bankpass
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U bankuser -d bankdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+      rabbitmq:
+        image: rabbitmq:3-management
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 20
+
+    defaults:
+      run:
+        working-directory: aspnet-core
+
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: NuGet önbelleği
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'aspnet-core/common.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore BankApiAbp.sln
+
+      - name: Build
+        run: dotnet build BankApiAbp.sln --no-restore --configuration Release
+
+      - name: Bilinen güvenlik açığı olan paket var mı?
+        run: |
+          dotnet list BankApiAbp.sln package --vulnerable --include-transitive | tee vulnerable.txt
+          if grep -qE "^\s+> " vulnerable.txt; then
+            echo "::error::Bilinen güvenlik açığı olan paket bulundu (yukarıdaki listeye bakın)."
+            exit 1
+          fi
+
+      # appsettings.json'ı bulabilmesi için DbMigrator kendi klasöründe çalıştırılır.
+      - name: Veritabanı migration ve seed (DbMigrator)
+        working-directory: aspnet-core/src/BankApiAbp.DbMigrator
+        run: dotnet run --no-build --configuration Release
+
+      # Testler sadece API'yi kullanıyor; ABP yine de UI kütüphaneleri klasörünün
+      # boş olmamasını şart koşuyor. Gerçek kurulum için: abp install-libs
+      - name: UI kütüphaneleri için yer tutucu
+        run: |
+          mkdir -p src/BankApiAbp.HttpApi.Host/wwwroot/libs/placeholder
+          touch src/BankApiAbp.HttpApi.Host/wwwroot/libs/placeholder/.keep
+
+      - name: Domain testleri
+        run: dotnet test test/BankApiAbp.Domain.Tests --no-build --configuration Release --logger "trx;LogFileName=domain.trx"
+
+      - name: EntityFrameworkCore testleri
+        run: dotnet test test/BankApiAbp.EntityFrameworkCore.Tests --no-build --configuration Release --logger "trx;LogFileName=efcore.trx"
+
+      - name: HttpApi entegrasyon testleri
+        run: dotnet test test/BankApiAbp.HttpApi.Tests --no-build --configuration Release --logger "trx;LogFileName=httpapi.trx"
+
+      - name: Test sonuçlarını sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: aspnet-core/test/**/TestResults/*.trx
+          if-no-files-found: ignore
