@@ -61,8 +61,8 @@ public class BankingTestDataSeedContributor : IDataSeedContributor, ITransientDe
             accountBId: TestAccountIds.BasicAccountB,
             accountAName: "Basic Account A",
             accountBName: "Basic Account B",
-            ibanA: "TR000000000000000000000001",
-            ibanB: "TR000000000000000000000002",
+            ibanA: "TR191234500000000000000001",
+            ibanB: "TR891234500000000000000002",
             initialBalanceA: 1000m,
             initialBalanceB: 1000m
         );
@@ -81,8 +81,8 @@ public class BankingTestDataSeedContributor : IDataSeedContributor, ITransientDe
             accountBId: TestAccountIds.RateLimitAccountB,
             accountAName: "RateLimit Account A",
             accountBName: "RateLimit Account B",
-            ibanA: "TR000000000000000000000003",
-            ibanB: "TR000000000000000000000004",
+            ibanA: "TR621234500000000000000003",
+            ibanB: "TR351234500000000000000004",
             initialBalanceA: 1000m,
             initialBalanceB: 1000m
         );
@@ -101,8 +101,8 @@ public class BankingTestDataSeedContributor : IDataSeedContributor, ITransientDe
             accountBId: TestAccountIds.ConcurrentAccountB,
             accountAName: "Concurrent Account A",
             accountBName: "Concurrent Account B",
-            ibanA: "TR000000000000000000000005",
-            ibanB: "TR000000000000000000000006",
+            ibanA: "TR081234500000000000000005",
+            ibanB: "TR781234500000000000000006",
             initialBalanceA: 1000m,
             initialBalanceB: 1000m
         );

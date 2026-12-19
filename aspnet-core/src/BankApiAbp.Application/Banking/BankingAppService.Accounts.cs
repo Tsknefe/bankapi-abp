@@ -11,9 +11,12 @@ using BankApiAbp.Transactions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Volo.Abp;
+using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Authorization;
 using Volo.Abp.EventBus.Distributed;
+
+using BankApiAbp.Banking.Validation;
 
 namespace BankApiAbp.Banking;
 
@@ -33,24 +36,22 @@ public partial class BankingAppService
         if (input.InitialBalance > 0)
             await AuthorizationService.CheckAsync(BankingPermissions.Accounts.SetInitialBalance);
 
-        var accountsQ = await _accounts.GetQueryableAsync();
-        var customersQ = await _customers.GetQueryableAsync();
+        var iban = BankingIdentifierValidator.NormalizeIban(input.Iban);
+        if (!BankingIdentifierValidator.IsValidIban(iban))
+        {
+            throw new BusinessException("INVALID_IBAN")
+                .WithData("message", "IBAN geçersiz (format veya kontrol basamağı hatalı).");
+        }
 
-        var ibanExistsForUser = await AsyncExecuter.AnyAsync(
-            from a in accountsQ
-            join c in customersQ on a.CustomerId equals c.Id
-            where c.UserId == userId && a.Iban == input.Iban
-            select a.Id
-        );
-
-        if (ibanExistsForUser)
+        // IBAN sistem genelinde tekil: aynı IBAN iki farklı kullanıcının hesabında olamaz.
+        if (await _accounts.AnyAsync(x => x.Iban == iban))
             throw new UserFriendlyException("Bu IBAN zaten mevcut");
 
         var account = new Account(
             GuidGenerator.Create(),
             input.CustomerId,
             input.Name,
-            input.Iban,
+            iban,
             input.AccountType,
             input.InitialBalance
         );
