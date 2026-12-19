@@ -14,7 +14,7 @@ public class TransferAuditLog : CreationAuditedEntity<Guid>
     public string? Description { get; protected set; }
     public string? IdempotencyKey { get; protected set; }
     public DateTime OccurredAtUtc { get; protected set; }
-    public string EventName { get; protected set; }
+    public string EventName { get; protected set; } = null!;
 
     protected TransferAuditLog()
     {

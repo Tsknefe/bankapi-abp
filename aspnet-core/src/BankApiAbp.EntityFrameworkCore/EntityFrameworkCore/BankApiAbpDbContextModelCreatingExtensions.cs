@@ -85,7 +85,8 @@ public static class BankApiAbpDbContextModelCreatingExtensions
         });
         builder.Entity<Transaction>(b =>
         {
-            b.ToTable("Transactions");
+            b.ToTable("Transactions", t => t.HasCheckConstraint("CK_Transactions_Owner",
+                "\"AccountId\" IS NOT NULL OR \"DebitCardId\" IS NOT NULL OR \"CreditCardId\" IS NOT NULL"));
             b.ConfigureByConvention();
 
             b.Property(x => x.Amount).HasColumnType("numeric(18,2)");
@@ -96,8 +97,7 @@ public static class BankApiAbpDbContextModelCreatingExtensions
             b.HasIndex(x => x.DebitCardId);
             b.HasIndex(x => x.CreditCardId);
 
-            b.HasCheckConstraint("CK_Transactions_Owner",
-                "\"AccountId\" IS NOT NULL OR \"DebitCardId\" IS NOT NULL OR \"CreditCardId\" IS NOT NULL");
+
         });
 
         builder.Entity<BankingIdempotencyRecord>(b =>
