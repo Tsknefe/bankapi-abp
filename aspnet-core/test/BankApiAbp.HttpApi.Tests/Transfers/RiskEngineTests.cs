@@ -108,7 +108,7 @@ public class RiskEngineTests
         var response = await _client.PostAsJsonAsync("/api/app/banking/customer", new
         {
             name = $"Risk Test Customer {Guid.NewGuid():N}",
-            tcNo = Random.Shared.NextInt64(10000000000, 99999999999).ToString(),
+            tcNo = TestIdentifiers.NewTckn(),
             birthDate = "1995-01-01",
             birthPlace = "Eskisehir"
         });
@@ -123,7 +123,7 @@ public class RiskEngineTests
         {
             customerId,
             name = $"{name} {Guid.NewGuid():N}",
-            iban = $"TR{Random.Shared.NextInt64(100000000000000000, 999999999999999999)}",
+            iban = TestIdentifiers.NewTrIban(),
             accountType = 1,
             initialBalance
         });

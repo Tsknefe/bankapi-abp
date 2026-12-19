@@ -103,11 +103,6 @@ public class MyAccountsCacheTests
         return false;
     }
 
-    private static string BuildUniqueIban()
-    {
-        var ticks = DateTime.UtcNow.Ticks.ToString();
-        var padded = ticks.PadLeft(24, '0');
-        var suffix = padded.Length > 24 ? padded[^24..] : padded;
-        return "TR" + suffix;
-    }
+    // Kontrol basamağı doğru, rastgele bir TR IBAN (hesap açarken IBAN doğrulanıyor).
+    private static string BuildUniqueIban() => TestIdentifiers.NewTrIban();
 }

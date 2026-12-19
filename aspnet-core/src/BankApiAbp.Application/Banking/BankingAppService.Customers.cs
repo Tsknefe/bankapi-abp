@@ -10,6 +10,8 @@ using Volo.Abp.Application.Dtos;
 using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Repositories;
 
+using BankApiAbp.Banking.Validation;
+
 namespace BankApiAbp.Banking;
 
 public partial class BankingAppService
@@ -19,7 +21,16 @@ public partial class BankingAppService
     {
         var userId = CurrentUserIdOrThrow();
 
-        var existing = await _customers.FirstOrDefaultAsync(x => x.TcNo == input.TcNo && x.UserId == userId);
+        var tcNo = (input.TcNo ?? string.Empty).Trim();
+        if (!BankingIdentifierValidator.IsValidTckn(tcNo))
+        {
+            throw new BusinessException("INVALID_TCKN")
+                .WithData("message", "T.C. kimlik numarası geçersiz.");
+        }
+
+        // Tekillik bilerek kullanıcı bazında: sistem genelinde tekil olsaydı, başkasının
+        // TC'sini önce kaydeden biri gerçek sahibinin kaydını engelleyebilirdi.
+        var existing = await _customers.FirstOrDefaultAsync(x => x.TcNo == tcNo && x.UserId == userId);
         if (existing != null)
             throw new UserFriendlyException("This customer already exists with TcNo");
 
@@ -27,7 +38,7 @@ public partial class BankingAppService
             GuidGenerator.Create(),
             userId,
             input.Name,
-            input.TcNo,
+            tcNo,
             input.BirthDate,
             input.BirthPlace
         );

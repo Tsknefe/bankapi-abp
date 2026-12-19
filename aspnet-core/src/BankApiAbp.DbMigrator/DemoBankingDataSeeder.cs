@@ -71,7 +71,7 @@ public class DemoBankingDataSeeder : ITransientDependency
                 adminAccountAId,
                 customer.Id,
                 "Admin Account A",
-                "TR90000000000000000000000000000001",
+                "TR809999900000000000000001",
                 (AccountType)0,
                 10000m);
 
@@ -86,7 +86,7 @@ public class DemoBankingDataSeeder : ITransientDependency
                 adminAccountBId,
                 customer.Id,
                 "Admin Account B",
-                "TR90000000000000000000000000000002",
+                "TR539999900000000000000002",
                 (AccountType)0,
                 5000m);
 
