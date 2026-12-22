@@ -124,7 +124,14 @@ A background job (hourly by default, `Reconciliation:IntervalMinutes`) compares 
 - `BALANCE_MISMATCH`: an account's balance differs from the `BalanceAfter` of its latest ledger entry (the balance was changed without a ledger record).
 - `LEDGER_CHAIN_BREAK`: an entry does not equal the previous entry's balance plus or minus its own amount (a ledger row was edited or one is missing).
 
-It only reports, it never "fixes" money. Every run is stored in `AppReconciliationRuns` and exported as metrics (`ledger_reconciliation_last_issue_count`, `ledger_reconciliation_runs_total`). Staff with `Banking.Reconciliation.Run` can trigger a run with `POST /api/app/reconciliation/run` and read the latest one with `GET /api/app/reconciliation/last`. When several API instances run, a distributed lock makes sure only one of them reconciles at a time.
+The job only reports; it never changes data. Once staff have found the cause of a difference, they can close it with `POST /api/app/reconciliation/adjustment` (permission `Banking.Reconciliation.Adjust`):
+
+- A reason is mandatory, and the request must state the difference and the number of chain breaks the person saw. If the account changed in the meantime the request is rejected with `409`.
+- The balance and the existing ledger rows are never changed. A balance difference is closed by appending one ledger entry; chain breaks are acknowledged one by one and reported separately as `acknowledgedChainBreakCount`.
+- An acknowledgement covers only the exact values that were seen, so if that row is edited again the break is reported again.
+- Who closed what, when and why is listed by `GET /api/app/reconciliation/adjustments`.
+
+Every run is stored in `AppReconciliationRuns` and exported as metrics (`ledger_reconciliation_last_issue_count`, `ledger_reconciliation_runs_total`). Staff with `Banking.Reconciliation.Run` can trigger a run with `POST /api/app/reconciliation/run` and read the latest one with `GET /api/app/reconciliation/last`. When several API instances run, a distributed lock makes sure only one of them reconciles at a time.
 
 ## Load test
 

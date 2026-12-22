@@ -886,12 +886,90 @@ namespace BankApiAbp.Migrations
                     b.ToTable("AppTopUpRequests", (string)null);
                 });
 
+            modelBuilder.Entity("BankApiAbp.Reconciliation.LedgerAdjustment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AcknowledgedChainBreakCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ConcurrencyStamp")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("ConcurrencyStamp");
+
+                    b.Property<DateTime>("CreationTime")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("CreationTime");
+
+                    b.Property<Guid?>("CreatorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("CreatorId");
+
+                    b.Property<decimal>("Difference")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("ExtraProperties")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("ExtraProperties");
+
+                    b.Property<Guid?>("LedgerEntryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.ToTable("AppLedgerAdjustments", (string)null);
+                });
+
+            modelBuilder.Entity("BankApiAbp.Reconciliation.LedgerChainBreakAcknowledgement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Actual")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("AdjustmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Expected")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("LedgerEntryId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdjustmentId");
+
+                    b.HasIndex("LedgerEntryId");
+
+                    b.ToTable("AppLedgerChainBreakAcknowledgements", (string)null);
+                });
+
             modelBuilder.Entity("BankApiAbp.Reconciliation.ReconciliationRun", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
                     b.Property<int>("AccountsChecked")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("AcknowledgedChainBreakCount")
                         .HasColumnType("integer");
 
                     b.Property<int>("BalanceMismatchCount")
@@ -2996,6 +3074,24 @@ namespace BankApiAbp.Migrations
                     b.HasOne("BankApiAbp.Entities.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BankApiAbp.Reconciliation.LedgerAdjustment", b =>
+                {
+                    b.HasOne("BankApiAbp.Entities.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BankApiAbp.Reconciliation.LedgerChainBreakAcknowledgement", b =>
+                {
+                    b.HasOne("BankApiAbp.Reconciliation.LedgerAdjustment", null)
+                        .WithMany()
+                        .HasForeignKey("AdjustmentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

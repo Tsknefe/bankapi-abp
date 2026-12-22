@@ -33,6 +33,10 @@
     "Error:TOPUP_ACCOUNT_NOT_ACTIVE": "Top-ups can only be made to active accounts.",
     "Permission:Reconciliation": "Reconciliation",
     "Permission:Reconciliation.Run": "Run reconciliation",
-    "Error:ACCOUNT_BUSY": "The account is busy with another operation. Please try again."
+    "Error:ACCOUNT_BUSY": "The account is busy with another operation. Please try again.",
+    "Permission:Reconciliation.Adjust": "Close reconciliation differences",
+    "Error:ADJUSTMENT_REASON_REQUIRED": "The adjustment reason must be 10-500 characters.",
+    "Error:ADJUSTMENT_NOTHING_TO_ADJUST": "This account has no ledger difference to adjust.",
+    "Error:ADJUSTMENT_STATE_CHANGED": "The account state has changed (difference: {difference}, chain breaks: {chainBreakCount}). Run the reconciliation again and retry."
   }
 }

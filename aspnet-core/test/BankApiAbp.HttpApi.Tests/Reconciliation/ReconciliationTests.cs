@@ -87,7 +87,96 @@ public class ReconciliationTests
         }
     }
 
+    [Fact]
+    public async Task Adjustment_Closes_Balance_Mismatch_Without_Changing_Balance()
+    {
+        using var client = await CreateAuthorizedClientAsync();
+        var accountId = await CreateAccountWithDepositsAsync(client, 100m);
+        await ExecuteSqlAsync(@"UPDATE ""Accounts"" SET ""Balance"" = ""Balance"" - 30 WHERE ""Id"" = @id", accountId);
+
+        // Personelin gördüğünden farklı bir tutarla kapatılamaz.
+        var wrong = await AdjustAsync(client, accountId, -31m, 0);
+        ((int)wrong.StatusCode).Should().Be(409);
+        (await wrong.Content.ReadAsStringAsync()).Should().Contain("ADJUSTMENT_STATE_CHANGED");
+
+        // Açıklama zorunlu.
+        var noReason = await AdjustAsync(client, accountId, -30m, 0, reason: "  ");
+        (await noReason.Content.ReadAsStringAsync()).Should().Contain("ADJUSTMENT_REASON_REQUIRED");
+        IssuesFor(await RunAsync(client), accountId).Should().ContainSingle();
+
+        var ok = await AdjustAsync(client, accountId, -30m, 0);
+        ok.IsSuccessStatusCode.Should().BeTrue(await ok.Content.ReadAsStringAsync());
+
+        (await ScalarAsync(@"SELECT ""Balance"" FROM ""Accounts"" WHERE ""Id"" = @id", accountId)).Should().Be(70m);
+        IssuesFor(await RunAsync(client), accountId).Should().BeEmpty();
+
+        // Aynı fark ikinci kez kapatılamaz.
+        var again = await AdjustAsync(client, accountId, -30m, 0);
+        (await again.Content.ReadAsStringAsync()).Should().Contain("ADJUSTMENT_NOTHING_TO_ADJUST");
+
+        // Düzeltmeden sonraki para hareketi zincire uyar.
+        await DepositAsync(client, accountId, 5m);
+        IssuesFor(await RunAsync(client), accountId).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Acknowledged_Chain_Break_Is_Reported_Separately_And_Reappears_If_Entry_Changes_Again()
+    {
+        using var client = await CreateAuthorizedClientAsync();
+        var accountId = await CreateAccountWithDepositsAsync(client, 100m, 25m);
+        const string shiftFirst = @"
+            UPDATE ""AppLedgerEntries"" SET ""BalanceAfter"" = ""BalanceAfter"" + 5 WHERE ""Id"" =
+            (SELECT ""Id"" FROM ""AppLedgerEntries"" WHERE ""AccountId"" = @id ORDER BY ""CreationTime"" LIMIT 1)";
+        await ExecuteSqlAsync(shiftFirst, accountId);
+
+        var before = (await RunAsync(client)).GetProperty("acknowledgedChainBreakCount").GetInt32();
+        var res = await AdjustAsync(client, accountId, 0m, 1);
+        res.IsSuccessStatusCode.Should().BeTrue(await res.Content.ReadAsStringAsync());
+
+        var run = await RunAsync(client);
+        IssuesFor(run, accountId).Should().BeEmpty();
+        run.GetProperty("acknowledgedChainBreakCount").GetInt32().Should().Be(before + 1);
+
+        // Bakiye farkı olmadığı için ledger'a yeni kayıt eklenmedi.
+        (await ScalarAsync(@"SELECT COUNT(*)::numeric FROM ""AppLedgerEntries"" WHERE ""AccountId"" = @id", accountId)).Should().Be(2m);
+
+        // Açıklama yalnızca görülen değerler için geçerli: kayıt yeniden değiştirilirse sorun geri gelir.
+        await ExecuteSqlAsync(shiftFirst, accountId);
+        IssuesFor(await RunAsync(client), accountId).Should().ContainSingle();
+
+        (await AdjustAsync(client, accountId, 0m, 1)).IsSuccessStatusCode.Should().BeTrue(); // test verisini temiz bırak
+    }
+
     // ---- yardımcılar ----
+
+    private static Task<HttpResponseMessage> AdjustAsync(
+        HttpClient client, Guid accountId, decimal expectedDifference, int expectedChainBreakCount,
+        string reason = "Test: sebebi bilinen eski fark")
+        => client.PostAsJsonAsync("/api/app/reconciliation/adjustment",
+            new { accountId, reason, expectedDifference, expectedChainBreakCount });
+
+    private static async Task<decimal> ScalarAsync(string sql, Guid accountId)
+    {
+        using var scope = TestClientFactory.CreateScope();
+        await using var conn = new NpgsqlConnection(
+            scope.ServiceProvider.GetRequiredService<IConfiguration>().GetConnectionString("Default"));
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", accountId);
+        return (decimal)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    private static async Task DepositAsync(HttpClient client, Guid accountId, decimal amount)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/api/app/banking/deposit")
+        {
+            Content = JsonContent.Create(new { accountId, amount, description = "reconciliation test" })
+        };
+        req.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+
+        var res = await client.SendAsync(req);
+        res.IsSuccessStatusCode.Should().BeTrue(await res.Content.ReadAsStringAsync());
+    }
 
     private static async Task<HttpClient> CreateAuthorizedClientAsync()
     {
@@ -122,16 +211,7 @@ public class ReconciliationTests
         var accountId = JsonDocument.Parse(accountBody).RootElement.GetProperty("id").GetGuid();
 
         foreach (var amount in deposits)
-        {
-            using var req = new HttpRequestMessage(HttpMethod.Post, "/api/app/banking/deposit")
-            {
-                Content = JsonContent.Create(new { accountId, amount, description = "reconciliation test" })
-            };
-            req.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
-
-            var res = await client.SendAsync(req);
-            res.IsSuccessStatusCode.Should().BeTrue(await res.Content.ReadAsStringAsync());
-        }
+            await DepositAsync(client, accountId, amount);
 
         return accountId;
     }

@@ -53,6 +53,8 @@ public class BankApiAbpDbContext :
     public DbSet<BankApiAbp.Payments.TopUpRequest> TopUpRequests { get; set; }
     public DbSet<BankApiAbp.Payments.PaymentWebhookEvent> PaymentWebhookEvents { get; set; }
     public DbSet<BankApiAbp.Reconciliation.ReconciliationRun> ReconciliationRuns { get; set; }
+    public DbSet<BankApiAbp.Reconciliation.LedgerAdjustment> LedgerAdjustments { get; set; }
+    public DbSet<BankApiAbp.Reconciliation.LedgerChainBreakAcknowledgement> LedgerChainBreakAcknowledgements { get; set; }
 
     public DbSet<IncomingEventRecord> IncomingEvents { get; set; }
     public DbSet<OutgoingEventRecord> OutgoingEvents { get; set; }
@@ -144,6 +146,28 @@ public class BankApiAbpDbContext :
             b.Property(x => x.Trigger).IsRequired().HasMaxLength(128);
             b.Ignore(x => x.IsClean);
             b.HasIndex(x => x.StartedAt);
+        });
+
+        builder.Entity<BankApiAbp.Reconciliation.LedgerAdjustment>(b =>
+        {
+            b.ToTable("AppLedgerAdjustments");
+            b.ConfigureByConvention();
+
+            b.Property(x => x.Reason).IsRequired().HasMaxLength(BankApiAbp.Reconciliation.LedgerAdjustment.MaxReasonLength);
+            b.Property(x => x.Difference).HasColumnType("numeric(18,2)");
+            b.HasIndex(x => x.AccountId);
+            b.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<BankApiAbp.Reconciliation.LedgerChainBreakAcknowledgement>(b =>
+        {
+            b.ToTable("AppLedgerChainBreakAcknowledgements");
+            b.ConfigureByConvention();
+
+            b.Property(x => x.Expected).HasColumnType("numeric(18,2)");
+            b.Property(x => x.Actual).HasColumnType("numeric(18,2)");
+            b.HasIndex(x => x.LedgerEntryId);
+            b.HasOne<BankApiAbp.Reconciliation.LedgerAdjustment>().WithMany().HasForeignKey(x => x.AdjustmentId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

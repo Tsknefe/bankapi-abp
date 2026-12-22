@@ -33,6 +33,10 @@
     "Error:TOPUP_ACCOUNT_NOT_ACTIVE": "Bakiye yalnızca aktif hesaplara yüklenebilir.",
     "Permission:Reconciliation": "Mutabakat",
     "Permission:Reconciliation.Run": "Mutabakat çalıştır",
-    "Error:ACCOUNT_BUSY": "Hesap şu anda başka bir işlemde. Lütfen tekrar deneyin."
+    "Error:ACCOUNT_BUSY": "Hesap şu anda başka bir işlemde. Lütfen tekrar deneyin.",
+    "Permission:Reconciliation.Adjust": "Mutabakat farkını kapat",
+    "Error:ADJUSTMENT_REASON_REQUIRED": "Düzeltme sebebi 10-500 karakter olmalıdır.",
+    "Error:ADJUSTMENT_NOTHING_TO_ADJUST": "Bu hesapta kapatılacak bir ledger farkı yok.",
+    "Error:ADJUSTMENT_STATE_CHANGED": "Hesabın durumu değişmiş (fark: {difference}, zincir kopukluğu: {chainBreakCount}). Mutabakatı yeniden çalıştırıp tekrar deneyin."
   }
 }

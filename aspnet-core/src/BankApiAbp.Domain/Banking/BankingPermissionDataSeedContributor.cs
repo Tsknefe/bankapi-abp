@@ -89,7 +89,8 @@ public class BankingPermissionDataSeedContributor : IDataSeedContributor, ITrans
         BankingPermissions.Events.Manage,
 
         BankingPermissions.Reconciliation.Default,
-        BankingPermissions.Reconciliation.Run
+        BankingPermissions.Reconciliation.Run,
+        BankingPermissions.Reconciliation.Adjust
     };
 
     public async Task SeedAsync(DataSeedContext context)
