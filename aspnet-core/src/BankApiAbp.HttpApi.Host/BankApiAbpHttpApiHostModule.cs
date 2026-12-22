@@ -79,15 +79,28 @@ public class BankApiAbpHttpApiHostModule : AbpModule
             });
         });
 
-        PreConfigure<OpenIddictServerBuilder>(builder =>
-        {
-            // Password grant sadece kayıtlı client'larla (ör. BankApiAbp_Swagger) kullanılabilir.
-            // AcceptAnonymousClients kaldırıldı: client_id göndermeyen istekler token alamaz.
-            builder.AllowPasswordFlow();
-        });
-
         var hostingEnvironment = context.Services.GetHostingEnvironment();
         var configuration = context.Services.GetConfiguration();
+
+        var allowPasswordFlow = IsPasswordFlowAllowed(hostingEnvironment, configuration);
+
+        PreConfigure<OpenIddictServerBuilder>(builder =>
+        {
+            if (allowPasswordFlow)
+            {
+                // Kullanıcı adı/şifre ile doğrudan token (password grant): yalnızca kayıtlı
+                // client'larla (ör. BankApiAbp_Swagger). client_id göndermeyen istek token alamaz.
+                builder.AllowPasswordFlow();
+            }
+            else
+            {
+                // ABP, OpenIddict'i password grant açık olarak yapılandırır. Production'da
+                // kapatılır: uygulama kullanıcının şifresini hiç görmemeli, giriş yalnızca
+                // tarayıcı yönlendirmeli "authorization code + PKCE" akışıyla yapılır.
+                builder.Configure(options =>
+                    options.GrantTypes.Remove(global::OpenIddict.Abstractions.OpenIddictConstants.GrantTypes.Password));
+            }
+        });
 
         if (IsLocalEnvironment(hostingEnvironment) &&
             configuration.GetValue<bool>("AuthServer:AllowInsecureHttp"))
@@ -121,6 +134,13 @@ public class BankApiAbpHttpApiHostModule : AbpModule
             });
         }
     }
+
+    /// <summary>
+    /// Password grant varsayılan olarak yalnızca yerel ortamlarda (Development, Test) açıktır.
+    /// <c>AuthServer:AllowPasswordFlow</c> ile açıkça açılıp kapatılabilir.
+    /// </summary>
+    public static bool IsPasswordFlowAllowed(IWebHostEnvironment env, IConfiguration configuration)
+        => configuration.GetValue<bool?>("AuthServer:AllowPasswordFlow") ?? IsLocalEnvironment(env);
 
     private static bool IsLocalEnvironment(IWebHostEnvironment env)
         => env.IsDevelopment() ||
@@ -235,15 +255,15 @@ public class BankApiAbpHttpApiHostModule : AbpModule
 
     private void ConfigureAuthentication(ServiceConfigurationContext context)
     {
+        // Varsayılan şema Identity çerezidir. İstekte "Authorization: Bearer" varsa kimlik
+        // doğrulama OpenIddict token doğrulamasına yönlendirilir. Böylece:
+        //  - API çağrıları token ile çalışır; token yoksa /api altında 401 döner
+        //    (ConfigureApplicationCookie içindeki OnRedirectToLogin),
+        //  - /connect/authorize oturum yoksa giriş sayfasına yönlendirir. Varsayılan
+        //    challenge şeması token doğrulaması olsaydı burada 401 dönerdi ve
+        //    "authorization code + PKCE" ile giriş hiç çalışmazdı.
         context.Services.ForwardIdentityAuthenticationForBearer(
             OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme);
-
-        context.Services.AddAuthentication(options =>
-        {
-            options.DefaultAuthenticateScheme = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
-            options.DefaultChallengeScheme = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
-            options.DefaultForbidScheme = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
-        });
 
         context.Services.Configure<AbpClaimsPrincipalFactoryOptions>(options =>
         {
@@ -366,7 +386,12 @@ public class BankApiAbpHttpApiHostModule : AbpModule
 
         if (!env.IsDevelopment() && !env.IsEnvironment("Test"))
         {
-            app.UseErrorPage();
+            // Hata sayfasına yönlendirme yalnızca tarayıcı sayfaları içindir. API istemcisi
+            // 401/403/404 durum kodunu ve JSON gövdeyi olduğu gibi almalı, HTML hata sayfasına
+            // 302 yönlendirmesi değil.
+            app.UseWhen(
+                ctx => !ctx.Request.Path.StartsWithSegments("/api"),
+                branch => branch.UseErrorPage());
         }
 
         app.UseCorrelationId();

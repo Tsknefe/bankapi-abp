@@ -166,6 +166,7 @@ These came out of a dedicated security review of the code base:
 - **Input validation:** IBAN (ISO 13616 mod-97) and Turkish national ID number are validated. IBANs and card numbers are unique across the system. Card numbers are Luhn-checked.
 - **Card numbers are never stored in clear:** each card keeps an AES-256-GCM encrypted number, a keyed HMAC-SHA256 fingerprint used for lookups and uniqueness, the last four digits and a random `ctk_` token. API responses show only `**** **** **** 1234` and the token. The keys live in configuration, not in the database, so a database dump alone reveals no card numbers. Existing cards are migrated by the DbMigrator, which then clears the old column.
 - **Production config guard:** Outside `Development` and `Test`, the app refuses to start with the development secrets committed to this repo (database password, encryption passphrase, RabbitMQ `guest`) or without a real signing certificate. Token requests need a registered `client_id`.
+- **Sign-in:** Outside local environments the password grant (username and password sent straight to `/connect/token`) is disabled; clients sign in with authorization code + PKCE through the login page. It can be switched explicitly with `AuthServer:AllowPasswordFlow`. API endpoints answer `401`/`403` with JSON instead of redirecting to an HTML error page.
 - **Dependencies:** `dotnet list package --vulnerable` reports no known vulnerabilities, and CI fails if one appears.
 
 ## Running locally
