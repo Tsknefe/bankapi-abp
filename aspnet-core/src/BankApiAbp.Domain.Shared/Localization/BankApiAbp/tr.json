@@ -32,6 +32,7 @@
     "Error:TOPUP_PROVIDER_UNKNOWN": "Ödeme sağlayıcısı yapılandırılmamış.",
     "Error:TOPUP_ACCOUNT_NOT_ACTIVE": "Bakiye yalnızca aktif hesaplara yüklenebilir.",
     "Permission:Reconciliation": "Mutabakat",
-    "Permission:Reconciliation.Run": "Mutabakat çalıştır"
+    "Permission:Reconciliation.Run": "Mutabakat çalıştır",
+    "Error:ACCOUNT_BUSY": "Hesap şu anda başka bir işlemde. Lütfen tekrar deneyin."
   }
 }

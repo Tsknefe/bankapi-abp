@@ -1,0 +1,14 @@
+# Yük testi için docker-compose.yml üzerine eklenen ayarlar.
+# Kullanıcı başına transfer hız sınırı normalde dakikada 10 istektir; tek bir test
+# kullanıcısıyla ölçüm yapabilmek için burada pratikte kapatılıyor.
+#   docker compose -f docker-compose.yml -f loadtest/docker-compose.loadtest.yml up -d --build
+services:
+  api:
+    environment:
+      RateLimiting__Global__PermitLimit: "100000000"
+      RateLimiting__Global__WindowSeconds: "1"
+      RateLimiting__TransferPolicy__TokenLimit: "100000000"
+      RateLimiting__TransferPolicy__TokensPerPeriod: "100000000"
+      RateLimiting__TransferPolicy__PeriodSeconds: "1"
+      # Zamanlanmış mutabakat testin ortasında çalışmasın; test sonunda elle çalıştırılıyor.
+      Reconciliation__InitialDelaySeconds: "3600"

@@ -26,6 +26,12 @@ public class RowLockHelper : ITransientDependency
     {
         var db = await _dbContextProvider.GetDbContextAsync();
 
+        // Aynı DbContext bu hesabı kilitten ÖNCE okumuşsa EF, FOR UPDATE sorgusunun döndürdüğü
+        // güncel satırı değil, takipteki eski nesneyi verir (identity resolution). Kilit
+        // beklerken başka bir işlem bakiyeyi değiştirmişse eski bakiye ve RowVersion ile
+        // devam edilir ve kayıt eşzamanlılık hatasıyla (409) düşer.
+        var wasTracked = db.ChangeTracker.Entries<Account>().Any(e => e.Entity.Id == accountId);
+
         var account = await db.Accounts
             .FromSqlInterpolated($@"SELECT * FROM ""Accounts"" WHERE ""Id"" = {accountId} FOR UPDATE")
             .AsTracking()
@@ -33,6 +39,10 @@ public class RowLockHelper : ITransientDependency
 
         if (account == null)
             throw new EntityNotFoundException(typeof(Account), accountId);
+
+        // Satır kilidi artık bizde; yeniden okunan değerler commit'e kadar değişemez.
+        if (wasTracked && db.Entry(account).State == EntityState.Unchanged)
+            await db.Entry(account).ReloadAsync(ct);
 
         return account;
     }

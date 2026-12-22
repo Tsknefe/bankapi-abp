@@ -1,0 +1,81 @@
+name: Load test
+
+# Elle çalıştırılır; ayrıca yük testi dosyaları değiştiğinde PR'da çalışır.
+on:
+  workflow_dispatch:
+    inputs:
+      rate:
+        description: "spread senaryosu: saniyedeki transfer isteği"
+        default: "50"
+      duration:
+        description: "spread süresi (ör. 60s, 2m)"
+        default: "60s"
+      hot_vus:
+        description: "hot senaryosu: aynı hesaptan eşzamanlı kullanıcı"
+        default: "20"
+  pull_request:
+    paths:
+      - "loadtest/**"
+      - ".github/workflows/load-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  k6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start the stack
+        run: docker compose -f docker-compose.yml -f loadtest/docker-compose.loadtest.yml up -d --build
+
+      - name: Wait for the API
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fs http://localhost:8080/swagger/v1/swagger.json > /dev/null; then exit 0; fi
+            sleep 5
+          done
+          docker compose logs --tail=100 api; exit 1
+
+      - name: Machine
+        run: |
+          echo "CPU: $(nproc) x $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)"
+          free -h | head -2
+
+      - name: Run k6
+        run: |
+          docker run --rm --network host \
+            -v "$PWD/loadtest:/loadtest" -w / \
+            -e RATE="${{ inputs.rate || '50' }}" \
+            -e DURATION="${{ inputs.duration || '60s' }}" \
+            -e HOT_VUS="${{ inputs.hot_vus || '20' }}" \
+            grafana/k6:latest run /loadtest/transfers.js
+
+      - name: Publish summary
+        if: always()
+        run: |
+          {
+            echo "Runner: $(nproc) vCPU, $(free -h | awk '/Mem:/{print $2}') RAM, GitHub Actions ubuntu-latest (API, PostgreSQL, Redis, RabbitMQ ve k6 aynı makinede)"
+            echo
+            cat loadtest/summary.md 2>/dev/null || echo "summary.md üretilmedi"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-results
+          path: |
+            loadtest/summary.md
+            loadtest/summary.json
+
+      - name: API logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail=300 api
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose -f docker-compose.yml -f loadtest/docker-compose.loadtest.yml down -v
