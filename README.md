@@ -126,6 +126,19 @@ A background job (hourly by default, `Reconciliation:IntervalMinutes`) compares 
 
 It only reports, it never "fixes" money. Every run is stored in `AppReconciliationRuns` and exported as metrics (`ledger_reconciliation_last_issue_count`, `ledger_reconciliation_runs_total`). Staff with `Banking.Reconciliation.Run` can trigger a run with `POST /api/app/reconciliation/run` and read the latest one with `GET /api/app/reconciliation/last`. When several API instances run, a distributed lock makes sure only one of them reconciles at a time.
 
+## Load test
+
+`loadtest/transfers.js` is a [k6](https://k6.io) script with three scenarios: transfers spread over 20 accounts at a fixed rate, 20 concurrent users all sending from the same account (worst-case lock contention) and cached reads. About 5% of transfers are resent with the same `Idempotency-Key`. After the run it checks that the total balance of the test accounts did not change, no balance went negative and the ledger reconciliation is clean for those accounts.
+
+It runs in GitHub Actions (**Actions → Load test → Run workflow**), where the results table appears in the job summary. Locally, with Docker:
+
+```bash
+docker compose -f docker-compose.yml -f loadtest/docker-compose.loadtest.yml up -d --build
+docker run --rm --network host -v "$PWD/loadtest:/loadtest" -w / grafana/k6 run /loadtest/transfers.js
+```
+
+The override file lifts the per-user transfer rate limit, which would otherwise stop a single test user after a few requests.
+
 ## Security hardening
 
 These came out of a dedicated security review of the code base:
