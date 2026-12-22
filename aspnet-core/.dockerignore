@@ -9,5 +9,6 @@
 **/.idea/
 test/
 observability/
-scripts/
+scripts/*
+!scripts/install-libs.mjs
 dump.rdb

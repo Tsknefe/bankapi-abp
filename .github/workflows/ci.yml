@@ -151,7 +151,13 @@ jobs:
           test -n "$TOKEN" && test "$TOKEN" != "null"
           curl -fs -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/app/banking/my-summary
           echo
+          # Giriş sayfası (istemci kütüphaneleri eksikse 500 döner)
+          curl -fs -o /dev/null -w "login page: %{http_code}\n" http://localhost:8080/Account/Login
           docker compose ps -a
+
+      - name: Image sizes
+        run: |
+          docker image ls --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | grep bankapiabp | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Show logs on failure
         if: failure()
