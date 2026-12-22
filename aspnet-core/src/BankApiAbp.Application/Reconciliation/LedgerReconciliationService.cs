@@ -28,6 +28,7 @@ namespace BankApiAbp.Reconciliation;
 /// Açılış bakiyesi ledger'a yazılmadığı için zincir, hesabın ilk kaydından itibaren kontrol edilir.
 /// Sorgular REPEATABLE READ altında tek bir anlık görüntü üzerinde çalışır; arada tamamlanan
 /// işlemler yanlış alarm üretmez. Bu servis hiçbir veriyi düzeltmez, yalnızca raporlar.
+/// Sebebi açıklanmış eski farklar <see cref="LedgerAdjustmentService"/> ile kapatılır.
 /// </summary>
 public class LedgerReconciliationService : ITransientDependency
 {
@@ -103,28 +104,20 @@ public class LedgerReconciliationService : ITransientDependency
             WHERE NOT a.""IsDeleted"" AND a.""Balance"" <> l.""BalanceAfter""
             ORDER BY a.""Id""").ToListAsync(ct);
 
-        var chainBreaks = await db.Database.SqlQuery<IssueRow>($@"
-            WITH ordered AS (
-                SELECT e.""Id"",
-                       e.""AccountId"",
-                       e.""BalanceAfter"",
-                       LAG(e.""BalanceAfter"") OVER w
-                         + CASE WHEN e.""Direction"" = 2 THEN e.""Amount"" ELSE -e.""Amount"" END AS ""Expected""
-                FROM ""AppLedgerEntries"" e
-                WHERE NOT e.""IsDeleted""
-                WINDOW w AS (PARTITION BY e.""AccountId"" ORDER BY e.""CreationTime"", e.""Id"")
-            )
-            SELECT ""AccountId"",
-                   ""Id"" AS ""LedgerEntryId"",
-                   ""Expected"",
-                   ""BalanceAfter"" AS ""Actual""
-            FROM ordered
-            WHERE ""Expected"" IS NOT NULL AND ""Expected"" <> ""BalanceAfter""
-            ORDER BY ""AccountId""").ToListAsync(ct);
+        var allBreaks = await LedgerChainQuery.GetBreaksAsync(db, ct: ct);
+        var chainBreaks = allBreaks.Where(x => !x.Acknowledged).ToList();
+        var acknowledgedCount = allBreaks.Count - chainBreaks.Count;
 
         var issues = balanceMismatches
             .Select(x => x.ToDto(ReconciliationIssueTypes.BalanceMismatch))
-            .Concat(chainBreaks.Select(x => x.ToDto(ReconciliationIssueTypes.ChainBreak)))
+            .Concat(chainBreaks.Select(x => new ReconciliationIssueDto
+            {
+                Type = ReconciliationIssueTypes.ChainBreak,
+                AccountId = x.AccountId,
+                LedgerEntryId = x.LedgerEntryId,
+                Expected = x.Expected,
+                Actual = x.Actual
+            }))
             .ToList();
 
         var run = new ReconciliationRun(
@@ -136,6 +129,7 @@ public class LedgerReconciliationService : ITransientDependency
             entriesChecked,
             balanceMismatches.Count,
             chainBreaks.Count,
+            acknowledgedCount,
             issues.Count == 0 ? null : JsonSerializer.Serialize(issues.Take(MaxStoredIssues)));
 
         await _runs.InsertAsync(run, autoSave: true);
@@ -179,6 +173,7 @@ public class LedgerReconciliationService : ITransientDependency
         LedgerEntriesChecked = run.LedgerEntriesChecked,
         BalanceMismatchCount = run.BalanceMismatchCount,
         ChainBreakCount = run.ChainBreakCount,
+        AcknowledgedChainBreakCount = run.AcknowledgedChainBreakCount,
         IsClean = run.IsClean,
         Issues = issues
     };

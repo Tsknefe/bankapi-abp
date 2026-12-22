@@ -178,6 +178,7 @@ public class BankApiAbpHttpApiHostModule : AbpModule
             options.Map("IDEMPOTENCY_IN_PROGRESS", System.Net.HttpStatusCode.Conflict);
             // Hesap kilidi süresi içinde alınamadı: geçici durum, istemci tekrar deneyebilir.
             options.Map("ACCOUNT_BUSY", System.Net.HttpStatusCode.Conflict);
+            options.Map("ADJUSTMENT_STATE_CHANGED", System.Net.HttpStatusCode.Conflict);
         });
 
         context.Services.ConfigureApplicationCookie(options =>

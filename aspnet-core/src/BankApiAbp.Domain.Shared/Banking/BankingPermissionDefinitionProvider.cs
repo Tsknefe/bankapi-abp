@@ -57,6 +57,7 @@ public class BankingPermissionDefinitionProvider : PermissionDefinitionProvider
 
         var reconciliation = GetOrAddPermission(group, BankingPermissions.Reconciliation.Default, L("Permission:Reconciliation"));
         AddChildIfNotExists(group, reconciliation, BankingPermissions.Reconciliation.Run, L("Permission:Reconciliation.Run"));
+        AddChildIfNotExists(group, reconciliation, BankingPermissions.Reconciliation.Adjust, L("Permission:Reconciliation.Adjust"));
 
         var dash = GetOrAddPermission(group, BankingPermissions.Dashboard.Default, L("Permission:Dashboard"));
         AddChildIfNotExists(group, dash, BankingPermissions.Dashboard.Summary, L("Permission:Summary"));

@@ -34,8 +34,37 @@ public class ReconciliationRunDto
     public int LedgerEntriesChecked { get; set; }
     public int BalanceMismatchCount { get; set; }
     public int ChainBreakCount { get; set; }
+
+    /// <summary>Düzeltme kaydıyla açıklanmış eski kopukluklar.</summary>
+    public int AcknowledgedChainBreakCount { get; set; }
     public bool IsClean { get; set; }
     public List<ReconciliationIssueDto> Issues { get; set; } = new();
+}
+
+public class CreateLedgerAdjustmentDto
+{
+    public Guid AccountId { get; set; }
+
+    /// <summary>Farkın sebebi (10-500 karakter).</summary>
+    public string Reason { get; set; } = default!;
+
+    /// <summary>Mutabakatta görülen BALANCE_MISMATCH farkı (Actual - Expected); yoksa 0.</summary>
+    public decimal ExpectedDifference { get; set; }
+
+    /// <summary>Mutabakatta bu hesap için görülen LEDGER_CHAIN_BREAK sayısı.</summary>
+    public int ExpectedChainBreakCount { get; set; }
+}
+
+public class LedgerAdjustmentDto
+{
+    public Guid Id { get; set; }
+    public Guid AccountId { get; set; }
+    public string Reason { get; set; } = default!;
+    public decimal Difference { get; set; }
+    public Guid? LedgerEntryId { get; set; }
+    public int AcknowledgedChainBreakCount { get; set; }
+    public DateTime CreationTime { get; set; }
+    public Guid? CreatorId { get; set; }
 }
 
 public interface IReconciliationAppService : IApplicationService
@@ -45,4 +74,10 @@ public interface IReconciliationAppService : IApplicationService
 
     /// <summary>Son çalışmanın sonucu (yoksa null).</summary>
     Task<ReconciliationRunDto?> GetLastAsync();
+
+    /// <summary>Bir hesabın açıklanmış farkını kapatır. Bakiye ve eski kayıtlar değişmez.</summary>
+    Task<LedgerAdjustmentDto> CreateAdjustmentAsync(CreateLedgerAdjustmentDto input);
+
+    /// <summary>Düzeltme kayıtları, yeniden eskiye (en fazla 100).</summary>
+    Task<List<LedgerAdjustmentDto>> GetAdjustmentsAsync(Guid? accountId = null);
 }

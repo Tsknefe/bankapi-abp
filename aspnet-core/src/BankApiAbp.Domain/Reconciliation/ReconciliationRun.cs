@@ -17,6 +17,9 @@ public class ReconciliationRun : Entity<Guid>
     public int BalanceMismatchCount { get; private set; }
     public int ChainBreakCount { get; private set; }
 
+    /// <summary>Düzeltme kaydıyla açıklanmış kopukluklar; sorun sayılmaz ama görünür kalır.</summary>
+    public int AcknowledgedChainBreakCount { get; private set; }
+
     /// <summary>İlk N tutarsızlığın JSON listesi.</summary>
     public string? IssuesJson { get; private set; }
 
@@ -33,6 +36,7 @@ public class ReconciliationRun : Entity<Guid>
         int ledgerEntriesChecked,
         int balanceMismatchCount,
         int chainBreakCount,
+        int acknowledgedChainBreakCount,
         string? issuesJson)
         : base(id)
     {
@@ -43,6 +47,7 @@ public class ReconciliationRun : Entity<Guid>
         LedgerEntriesChecked = ledgerEntriesChecked;
         BalanceMismatchCount = balanceMismatchCount;
         ChainBreakCount = chainBreakCount;
+        AcknowledgedChainBreakCount = acknowledgedChainBreakCount;
         IssuesJson = issuesJson;
     }
 }

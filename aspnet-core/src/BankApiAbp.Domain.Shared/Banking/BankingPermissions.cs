@@ -76,6 +76,9 @@ public static class BankingPermissions
 
         // Personel izni: ledger/bakiye mutabakatını çalıştırma ve sonuçlarını görme.
         public const string Run = Default + ".Run";
+
+        // Personel izni: açıklanmış ledger farkını düzeltme kaydıyla kapatma.
+        public const string Adjust = Default + ".Adjust";
     }
 
     public static class Dashboard
