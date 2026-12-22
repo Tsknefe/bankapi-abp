@@ -40,4 +40,22 @@ public static class TestIdentifiers
 
         return $"TR{check:00}{bban}";
     }
+
+    /// <summary>Luhn kontrolünden geçen 16 haneli rastgele kart numarası.</summary>
+    public static string NewCardNumber()
+    {
+        var digits = new int[16];
+        digits[0] = 4;
+        for (var i = 1; i < 15; i++) digits[i] = Random.Shared.Next(10);
+
+        var sum = 0;
+        for (var i = 0; i < 15; i++)
+        {
+            var d = digits[14 - i];
+            if (i % 2 == 0) { d *= 2; if (d > 9) d -= 9; }
+            sum += d;
+        }
+        digits[15] = (10 - sum % 10) % 10;
+        return string.Concat(digits);
+    }
 }

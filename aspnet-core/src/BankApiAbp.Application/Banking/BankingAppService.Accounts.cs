@@ -175,7 +175,7 @@ public partial class BankingAppService
 
             using (var cacheSpan = ActivitySource.StartActivity("Banking.Deposit.CacheInvalidate"))
             {
-                await _bankingCacheManager.InvalidateAccountReadModelsAsync(userId, input.AccountId);
+                await InvalidateBalanceAfterCommitAsync(userId, input.AccountId);
                 cacheSpan?.SetTag("cache.invalidated", true);
                 cacheSpan?.SetTag("account.id", input.AccountId.ToString());
             }
@@ -329,7 +329,7 @@ public partial class BankingAppService
 
             using (var cacheSpan = ActivitySource.StartActivity("Banking.Withdraw.CacheInvalidate"))
             {
-                await _bankingCacheManager.InvalidateAccountReadModelsAsync(userId, input.AccountId);
+                await InvalidateBalanceAfterCommitAsync(userId, input.AccountId);
                 cacheSpan?.SetTag("cache.invalidated", true);
                 cacheSpan?.SetTag("account.id", input.AccountId.ToString());
             }
@@ -633,10 +633,11 @@ public partial class BankingAppService
 
             // Kilitlerden önce kısa, transaction'sız ön kontrol: başkasının hesabı için kilit
             // tutulmasın. Bağlantı burada hemen bırakılır.
+            Guid recipientUserId;
             using (var checkUow = UnitOfWorkManager.Begin(requiresNew: true, isTransactional: false))
             {
                 _ = await GetAccountOwnedAsync(input.FromAccountId);
-                _ = await _accounts.GetAsync(input.ToAccountId);
+                recipientUserId = await GetAccountOwnerUserIdAsync(await _accounts.GetAsync(input.ToAccountId));
                 await checkUow.CompleteAsync();
             }
 
@@ -835,8 +836,8 @@ public partial class BankingAppService
 
             using (var cacheSpan = ActivitySource.StartActivity("Banking.Transfer.CacheInvalidate"))
             {
-                await _bankingCacheManager.InvalidateAccountReadModelsAsync(userId, input.FromAccountId);
-                await _bankingCacheManager.InvalidateAccountReadModelsAsync(userId, input.ToAccountId);
+                await InvalidateBalanceAfterCommitAsync(userId, input.FromAccountId);
+                await InvalidateBalanceAfterCommitAsync(recipientUserId, input.ToAccountId);
 
                 cacheSpan?.SetTag("cache.invalidated", true);
                 cacheSpan?.SetTag("from.account", input.FromAccountId.ToString());

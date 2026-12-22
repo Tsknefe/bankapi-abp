@@ -23,6 +23,26 @@ public partial class BankingAppService
         return cardNo;
     }
 
+    /// <summary>
+    /// Hesabın önbellekteki bakiye/özet verisini, değişiklik commit edildikten SONRA temizler.
+    /// Commit'ten önce temizlenirse aradaki bir okuma eski bakiyeyi yeniden önbelleğe koyabilir.
+    /// Önbellek anahtarı kullanıcı bazlı olduğu için <paramref name="ownerUserId"/> hesabın sahibi
+    /// olmalıdır (transferde alıcının hesabı için alıcı).
+    /// </summary>
+    private async Task InvalidateBalanceAfterCommitAsync(Guid ownerUserId, Guid accountId)
+    {
+        var cache = _bankingCacheManager;
+        var uow = UnitOfWorkManager.Current;
+
+        if (uow == null)
+            await cache.InvalidateAccountReadModelsAsync(ownerUserId, accountId);
+        else
+            uow.OnCompleted(() => cache.InvalidateAccountReadModelsAsync(ownerUserId, accountId));
+    }
+
+    private async Task<Guid> GetAccountOwnerUserIdAsync(Account account)
+        => (await _customers.GetAsync(account.CustomerId)).UserId;
+
     // Kart numarası veritabanında açık tutulmaz; arama anahtarlı parmak izi ile yapılır.
     private BankApiAbp.Cards.Security.ICardNumberProtector CardProtector =>
         LazyServiceProvider.LazyGetRequiredService<BankApiAbp.Cards.Security.ICardNumberProtector>();

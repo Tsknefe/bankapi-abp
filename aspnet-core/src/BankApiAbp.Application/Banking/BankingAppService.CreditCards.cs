@@ -219,6 +219,7 @@ public partial class BankingAppService
             });
 
             await _idem.CompleteAsync(record, new { Ok = true }, 204);
+            await InvalidateBalanceAfterCommitAsync(userId, input.AccountId);
 
             CreditCardPaymentSuccessCounter.Add(1);
 

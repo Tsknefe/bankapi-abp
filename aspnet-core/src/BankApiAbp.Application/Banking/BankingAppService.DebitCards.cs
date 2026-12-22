@@ -137,6 +137,7 @@ public partial class BankingAppService
             });
 
             await _idem.CompleteAsync(record, new { Ok = true }, 204);
+            await InvalidateBalanceAfterCommitAsync(userId, card.AccountId);
 
             DebitCardSpendSuccessCounter.Add(1);
 
