@@ -139,3 +139,4 @@ aspnet-core/scripts/*-log.txt
 
 # OpenIddict production sertifikasi (asla commit etme)
 **/openiddict.pfx
+dump.rdb
