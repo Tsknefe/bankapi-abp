@@ -30,5 +30,9 @@ public class BankApiAbpApplicationModule : AbpModule
         context.Services.AddTransient<IRiskRule, VelocityRiskRule>();
 
         context.Services.AddTransient<ITransactionRiskEngine, TransactionRiskEngine>();
+
+        var configuration = context.Services.GetConfiguration();
+        Configure<BankApiAbp.Payments.PaymentWebhookOptions>(
+            configuration.GetSection(BankApiAbp.Payments.PaymentWebhookOptions.SectionName));
     }
 }

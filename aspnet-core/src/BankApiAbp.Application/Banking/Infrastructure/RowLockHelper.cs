@@ -37,6 +37,16 @@ public class RowLockHelper : ITransientDependency
         return account;
     }
 
+    public async Task<BankApiAbp.Payments.TopUpRequest?> LockTopUpForUpdateAsync(Guid topUpId, CancellationToken ct = default)
+    {
+        var db = await _dbContextProvider.GetDbContextAsync();
+
+        return await db.TopUpRequests
+            .FromSqlInterpolated($@"SELECT * FROM ""AppTopUpRequests"" WHERE ""Id"" = {topUpId} AND NOT ""IsDeleted"" FOR UPDATE")
+            .AsTracking()
+            .SingleOrDefaultAsync(ct);
+    }
+
     public async Task<(Account First, Account Second)> LockTwoAccountsForUpdateAsync(
         Guid accountId1,
         Guid accountId2,

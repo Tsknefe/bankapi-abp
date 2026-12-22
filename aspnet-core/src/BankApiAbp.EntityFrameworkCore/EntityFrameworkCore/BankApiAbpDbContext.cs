@@ -50,6 +50,8 @@ public class BankApiAbpDbContext :
     public DbSet<TenantConnectionString> TenantConnectionStrings { get; set; }
     public DbSet<BankingIdempotencyRecord> BankingIdempotencyRecords { get; set; }
     public DbSet<LedgerEntry> LedgerEntries { get; set; }
+    public DbSet<BankApiAbp.Payments.TopUpRequest> TopUpRequests { get; set; }
+    public DbSet<BankApiAbp.Payments.PaymentWebhookEvent> PaymentWebhookEvents { get; set; }
 
     public DbSet<IncomingEventRecord> IncomingEvents { get; set; }
     public DbSet<OutgoingEventRecord> OutgoingEvents { get; set; }
@@ -93,6 +95,44 @@ public class BankApiAbpDbContext :
             b.Property(x => x.Description).HasMaxLength(256);
             b.Property(x => x.Amount).HasColumnType("numeric(18,2)");
             b.Property(x => x.BalanceAfter).HasColumnType("numeric(18,2)");
+        });
+
+        builder.Entity<BankApiAbp.Payments.TopUpRequest>(b =>
+        {
+            b.ToTable("AppTopUpRequests");
+            b.ConfigureByConvention();
+
+            b.Property(x => x.Amount).HasColumnType("numeric(18,2)");
+            b.Property(x => x.Currency).IsRequired().HasMaxLength(3);
+            b.Property(x => x.Provider).IsRequired().HasMaxLength(64);
+            b.Property(x => x.Status).IsRequired().HasMaxLength(32);
+            b.Property(x => x.ProviderPaymentId).HasMaxLength(128);
+            b.Property(x => x.FailureReason).HasMaxLength(256);
+
+            b.HasIndex(x => x.UserId);
+            b.HasIndex(x => x.AccountId);
+
+            b.HasOne<Account>()
+                .WithMany()
+                .HasForeignKey(x => x.AccountId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<BankApiAbp.Payments.PaymentWebhookEvent>(b =>
+        {
+            b.ToTable("AppPaymentWebhookEvents");
+            b.ConfigureByConvention();
+
+            b.Property(x => x.Provider).IsRequired().HasMaxLength(64);
+            b.Property(x => x.ProviderEventId).IsRequired().HasMaxLength(128);
+            b.Property(x => x.EventType).IsRequired().HasMaxLength(64);
+            b.Property(x => x.PayloadHash).IsRequired().HasMaxLength(64);
+            b.Property(x => x.Outcome).IsRequired().HasMaxLength(32);
+            b.Property(x => x.Detail).HasMaxLength(256);
+
+            // Aynı olay iki kez işlenemez: veritabanı seviyesinde garanti.
+            b.HasIndex(x => new { x.Provider, x.ProviderEventId }).IsUnique();
+            b.HasIndex(x => x.TopUpId);
         });
     }
 }
