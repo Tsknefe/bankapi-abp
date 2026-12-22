@@ -55,6 +55,40 @@ public class ConcurrentTransferTests
     }
 
     [Fact]
+    public async Task Parallel_Transfers_From_Same_Account_All_Succeed()
+    {
+        // Hepsi aynı hesaptan çıkıyor; kilitler sırayla alındığı için hiçbiri
+        // "veri başka kullanıcı tarafından değiştirildi" (409) hatası almamalı.
+        // Önceden kilit öncesi okunan hesap, kilit sonrası eski haliyle kullanılıyor ve
+        // RowVersion uyuşmazlığına düşüyordu.
+        using var client = TestClientFactory.CreateClient();
+        await TestAuthHelpers.AuthorizeAsync(client, TestUsers.ConcurrentUsername, TestUsers.Password);
+
+        var beforeA = await GetBalance(client, AccountA);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(async i =>
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, "/api/app/banking/transfer");
+            request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            request.Content = JsonContent.Create(new
+            {
+                fromAccountId = AccountA,
+                toAccountId = AccountB,
+                amount = 1m,
+                description = $"all succeed {i}"
+            });
+            return await client.SendAsync(request);
+        }));
+
+        foreach (var res in responses)
+        {
+            res.StatusCode.Should().Be(HttpStatusCode.OK, await res.Content.ReadAsStringAsync());
+        }
+
+        (await GetBalance(client, AccountA)).Should().Be(beforeA - 10m);
+    }
+
+    [Fact]
     public async Task Parallel_Transfers_From_Same_Account_Should_Preserve_Exact_Final_Balance()
     {
         using var client = TestClientFactory.CreateClient();

@@ -11,6 +11,7 @@ using BankApiAbp.Transactions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Volo.Abp;
+using Volo.Abp.Uow;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Authorization;
@@ -558,9 +559,13 @@ public partial class BankingAppService
         return result;
     }
 
+    // Bu metot kendi unit of work'lerini yönetir (aşağıya bakın). Metot seviyesinde bir
+    // transaction açılsaydı, veritabanı bağlantısı dağıtık kilit beklenirken (10 sn'ye kadar)
+    // tutulurdu; yoğun yükte bağlantı havuzu tükenir ve tüm API durur.
+    [UnitOfWork(IsDisabled = true)]
     [EnableRateLimiting("transfer")]
     [Authorize(BankingPermissions.Accounts.Transfer)]
-    public async Task<TransferResultDto> TransferAsync(TransferDto input)
+    public virtual async Task<TransferResultDto> TransferAsync(TransferDto input)
     {
         var startedAt = Stopwatch.GetTimestamp();
         TransferRequestCounter.Add(1);
@@ -626,8 +631,14 @@ public partial class BankingAppService
                     .WithData("message", "Aynı hesaba transfer yapılamaz.");
             }
 
-            _ = await GetAccountOwnedAsync(input.FromAccountId);
-            _ = await _accounts.GetAsync(input.ToAccountId);
+            // Kilitlerden önce kısa, transaction'sız ön kontrol: başkasının hesabı için kilit
+            // tutulmasın. Bağlantı burada hemen bırakılır.
+            using (var checkUow = UnitOfWorkManager.Begin(requiresNew: true, isTransactional: false))
+            {
+                _ = await GetAccountOwnedAsync(input.FromAccountId);
+                _ = await _accounts.GetAsync(input.ToAccountId);
+                await checkUow.CompleteAsync();
+            }
 
             var a = input.FromAccountId;
             var b = input.ToAccountId;
@@ -645,7 +656,7 @@ public partial class BankingAppService
             {
                 TransferLockFailureCounter.Add(1);
                 lockSpan?.SetTag("lock.first", false);
-                throw new UserFriendlyException("Hesap kilitlenemedi");
+                throw new BusinessException("ACCOUNT_BUSY");
             }
 
             lockSpan?.SetTag("lock.first", true);
@@ -659,22 +670,24 @@ public partial class BankingAppService
             {
                 TransferLockFailureCounter.Add(1);
                 lockSpan?.SetTag("lock.second", false);
-                throw new UserFriendlyException("Hesap kilitlenemedi");
+                throw new BusinessException("ACCOUNT_BUSY");
             }
 
             lockSpan?.SetTag("lock.second", true);
 
-            Guid txOutId = default;
-            Guid txInId = default;
-            decimal fromNew = 0m;
-            decimal toNew = 0m;
+            TransferResultDto? result = null;
 
             using var dbSpan = ActivitySource.StartActivity("Banking.Transfer.DatabaseWork");
 
+            // Her deneme kendi transaction'ında çalışır. PostgreSQL'de deadlock/serialization
+            // hatasından sonra aynı transaction kullanılamaz; yeniden deneme ancak temiz bir
+            // transaction ile anlamlıdır.
             await _retry.ExecuteAsync(async ct =>
             {
                 if (_testFaultInjection.ShouldThrowTransientFailure())
                     throw new SimulatedTransientException();
+
+                using var uow = UnitOfWorkManager.Begin(requiresNew: true, isTransactional: true);
 
                 var firstAcc = await _rowLock.LockAccountForUpdateAsync(first, ct);
                 var secondAcc = await _rowLock.LockAccountForUpdateAsync(second, ct);
@@ -729,8 +742,8 @@ public partial class BankingAppService
                 await _accounts.UpdateAsync(fromAcc, autoSave: true);
                 await _accounts.UpdateAsync(toAcc, autoSave: true);
 
-                txOutId = GuidGenerator.Create();
-                txInId = GuidGenerator.Create();
+                var txOutId = GuidGenerator.Create();
+                var txInId = GuidGenerator.Create();
 
                 await _tx.InsertAsync(new Transaction(
                     txOutId,
@@ -774,36 +787,51 @@ public partial class BankingAppService
                     input.Description ?? "Transfer in"
                 ), autoSave: true);
 
-                fromNew = fromAcc.Balance;
-                toNew = toAcc.Balance;
+                result = new TransferResultDto
+                {
+                    TransactionOutId = txOutId,
+                    TransactionInId = txInId,
+                    FromAccountId = input.FromAccountId,
+                    ToAccountId = input.ToAccountId,
+                    Amount = input.Amount,
+                    FromNewBalance = fromAcc.Balance,
+                    ToNewBalance = toAcc.Balance,
+                    IdempotencyKey = key,
+                    ProcessedAtUtc = Clock.Now
+                };
 
+                // Outbox kaydı ve idempotency "Completed" durumu, para hareketiyle aynı
+                // transaction'da yazılır: ya hepsi olur ya hiçbiri.
+                using (var eventSpan = ActivitySource.StartActivity("Banking.Transfer.PublishEvent"))
+                {
+                    var current = Activity.Current;
+
+                    await _distributedEventBus.PublishAsync(
+                        new MoneyTransferredEto
+                        {
+                            EventId = Guid.NewGuid(),
+                            TransferId = txOutId,
+                            FromAccountId = input.FromAccountId,
+                            ToAccountId = input.ToAccountId,
+                            Amount = input.Amount,
+                            Description = input.Description,
+                            OccurredAtUtc = Clock.Now,
+                            IdempotencyKey = key,
+                            UserId = userId,
+                            TraceParent = current?.Id,
+                            TraceState = current?.TraceStateString
+                        }
+                    );
+
+                    TransferPublishedEventCounter.Add(1);
+                    eventSpan?.SetTag("event.published", true);
+                    eventSpan?.SetTag("transfer.id", txOutId.ToString());
+                }
+
+                await _idem.CompleteAsync(record, result, 200);
+
+                await uow.CompleteAsync(ct);
             });
-
-            using (var eventSpan = ActivitySource.StartActivity("Banking.Transfer.PublishEvent"))
-            {
-                var current = Activity.Current;
-
-                await _distributedEventBus.PublishAsync(
-                    new MoneyTransferredEto
-                    {
-                        EventId = Guid.NewGuid(),
-                        TransferId = txOutId,
-                        FromAccountId = input.FromAccountId,
-                        ToAccountId = input.ToAccountId,
-                        Amount = input.Amount,
-                        Description = input.Description,
-                        OccurredAtUtc = Clock.Now,
-                        IdempotencyKey = key,
-                        UserId = userId,
-                        TraceParent = current?.Id,
-                        TraceState = current?.TraceStateString
-                    }
-                );
-
-                TransferPublishedEventCounter.Add(1);
-                eventSpan?.SetTag("event.published", true);
-                eventSpan?.SetTag("transfer.id", txOutId.ToString());
-            }
 
             using (var cacheSpan = ActivitySource.StartActivity("Banking.Transfer.CacheInvalidate"))
             {
@@ -815,25 +843,11 @@ public partial class BankingAppService
                 cacheSpan?.SetTag("to.account", input.ToAccountId.ToString());
             }
 
-            var result = new TransferResultDto
-            {
-                TransactionOutId = txOutId,
-                TransactionInId = txInId,
-                FromAccountId = input.FromAccountId,
-                ToAccountId = input.ToAccountId,
-                Amount = input.Amount,
-                FromNewBalance = fromNew,
-                ToNewBalance = toNew,
-                IdempotencyKey = key,
-                ProcessedAtUtc = Clock.Now
-            };
-
-            await _idem.CompleteAsync(record, result, 200);
 
             TransferSuccessCounter.Add(1);
             TransferDurationMs.Record(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
 
-            return result;
+            return result!;
         }
         catch (Exception ex)
         {

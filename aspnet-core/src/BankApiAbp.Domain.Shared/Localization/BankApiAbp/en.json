@@ -32,6 +32,7 @@
     "Error:TOPUP_PROVIDER_UNKNOWN": "The payment provider is not configured.",
     "Error:TOPUP_ACCOUNT_NOT_ACTIVE": "Top-ups can only be made to active accounts.",
     "Permission:Reconciliation": "Reconciliation",
-    "Permission:Reconciliation.Run": "Run reconciliation"
+    "Permission:Reconciliation.Run": "Run reconciliation",
+    "Error:ACCOUNT_BUSY": "The account is busy with another operation. Please try again."
   }
 }

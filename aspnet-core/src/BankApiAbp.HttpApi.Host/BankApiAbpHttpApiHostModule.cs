@@ -156,6 +156,8 @@ public class BankApiAbpHttpApiHostModule : AbpModule
         {
             options.Map("IDEMPOTENCY_KEY_REUSE_WITH_DIFFERENT_PAYLOAD", System.Net.HttpStatusCode.Conflict);
             options.Map("IDEMPOTENCY_IN_PROGRESS", System.Net.HttpStatusCode.Conflict);
+            // Hesap kilidi süresi içinde alınamadı: geçici durum, istemci tekrar deneyebilir.
+            options.Map("ACCOUNT_BUSY", System.Net.HttpStatusCode.Conflict);
         });
 
         context.Services.ConfigureApplicationCookie(options =>
@@ -222,7 +224,12 @@ public class BankApiAbpHttpApiHostModule : AbpModule
         context.Services.AddSingleton<IDistributedLockProvider>(sp =>
         {
             var mux = sp.GetRequiredService<IConnectionMultiplexer>();
-            return new RedisDistributedSynchronizationProvider(mux.GetDatabase());
+            // Kilit beklenirken Redis yoklama aralığı. Kütüphanenin varsayılanı 10–800 ms'dir;
+            // aynı hesaba yoğun istek geldiğinde kilit serbest kaldıktan sonra yüzlerce ms boşta
+            // beklenmesine yol açıyordu. Transferler kısa sürdüğü için sık yoklama daha uygun.
+            return new RedisDistributedSynchronizationProvider(
+                mux.GetDatabase(),
+                o => o.BusyWaitSleepTime(TimeSpan.FromMilliseconds(5), TimeSpan.FromMilliseconds(50)));
         });
     }
 
