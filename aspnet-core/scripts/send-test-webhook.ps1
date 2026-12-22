@@ -1,4 +1,4 @@
-# Ödeme sağlayıcısını taklit eder: imzalı bir webhook gönderir.
+﻿# Ödeme sağlayıcısını taklit eder: imzalı bir webhook gönderir.
 # Windows PowerShell 5.1 ve PowerShell 7 ile çalışır.
 #
 # Örnek (Docker ile çalışan API):
