@@ -288,6 +288,9 @@ public class TestDataSeeder : ITransientDependency
             BankingPermissions.Events.Default,
             BankingPermissions.Events.Manage,
 
+            BankingPermissions.Reconciliation.Default,
+            BankingPermissions.Reconciliation.Run,
+
             BankingPermissions.Transactions.Default,
             BankingPermissions.Transactions.List,
             BankingPermissions.Transactions.Read,

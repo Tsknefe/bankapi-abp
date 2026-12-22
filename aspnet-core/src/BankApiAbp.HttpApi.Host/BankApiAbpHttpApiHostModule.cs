@@ -143,6 +143,7 @@ public class BankApiAbpHttpApiHostModule : AbpModule
 
 
         context.Services.AddHostedService<InboxProcessorWorker>();
+        context.Services.AddHostedService<BankApiAbp.Reconciliation.LedgerReconciliationWorker>();
         context.Services.AddSingleton<TestFaultInjection>();
 
 

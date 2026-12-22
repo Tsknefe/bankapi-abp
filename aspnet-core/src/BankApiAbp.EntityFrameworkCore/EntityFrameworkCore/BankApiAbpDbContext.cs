@@ -52,6 +52,7 @@ public class BankApiAbpDbContext :
     public DbSet<LedgerEntry> LedgerEntries { get; set; }
     public DbSet<BankApiAbp.Payments.TopUpRequest> TopUpRequests { get; set; }
     public DbSet<BankApiAbp.Payments.PaymentWebhookEvent> PaymentWebhookEvents { get; set; }
+    public DbSet<BankApiAbp.Reconciliation.ReconciliationRun> ReconciliationRuns { get; set; }
 
     public DbSet<IncomingEventRecord> IncomingEvents { get; set; }
     public DbSet<OutgoingEventRecord> OutgoingEvents { get; set; }
@@ -133,6 +134,16 @@ public class BankApiAbpDbContext :
             // Aynı olay iki kez işlenemez: veritabanı seviyesinde garanti.
             b.HasIndex(x => new { x.Provider, x.ProviderEventId }).IsUnique();
             b.HasIndex(x => x.TopUpId);
+        });
+
+        builder.Entity<BankApiAbp.Reconciliation.ReconciliationRun>(b =>
+        {
+            b.ToTable("AppReconciliationRuns");
+            b.ConfigureByConvention();
+
+            b.Property(x => x.Trigger).IsRequired().HasMaxLength(128);
+            b.Ignore(x => x.IsClean);
+            b.HasIndex(x => x.StartedAt);
         });
     }
 }

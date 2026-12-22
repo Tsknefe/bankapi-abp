@@ -848,6 +848,44 @@ namespace BankApiAbp.Migrations
                     b.ToTable("AppTopUpRequests", (string)null);
                 });
 
+            modelBuilder.Entity("BankApiAbp.Reconciliation.ReconciliationRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AccountsChecked")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("BalanceMismatchCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ChainBreakCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IssuesJson")
+                        .HasColumnType("text");
+
+                    b.Property<int>("LedgerEntriesChecked")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StartedAt");
+
+                    b.ToTable("AppReconciliationRuns", (string)null);
+                });
+
             modelBuilder.Entity("BankApiAbp.Transactions.Transaction", b =>
                 {
                     b.Property<Guid>("Id")
