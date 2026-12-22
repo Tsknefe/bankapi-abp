@@ -18,7 +18,7 @@ public class CardNumberProtectionTests
         using var client = TestClientFactory.CreateClient();
         await TestAuthHelpers.AuthorizeAsync(client, TestUsers.BasicUsername, TestUsers.Password);
 
-        var pan = NewLuhnPan();
+        var pan = TestIdentifiers.NewCardNumber();
         var create = await client.PostAsJsonAsync("/api/app/banking/debit-card", new
         {
             accountId = TestUsers.BasicAccountA,
@@ -81,22 +81,5 @@ public class CardNumberProtectionTests
         await using var cmd = new NpgsqlCommand(@"SELECT row_to_json(d)::text FROM ""DebitCards"" d WHERE ""Id"" = @id", conn);
         cmd.Parameters.AddWithValue("id", cardId);
         return (string)(await cmd.ExecuteScalarAsync())!;
-    }
-
-    private static string NewLuhnPan()
-    {
-        var digits = new int[16];
-        digits[0] = 4;
-        for (var i = 1; i < 15; i++) digits[i] = Random.Shared.Next(10);
-
-        var sum = 0;
-        for (var i = 0; i < 15; i++)
-        {
-            var d = digits[14 - i];
-            if (i % 2 == 0) { d *= 2; if (d > 9) d -= 9; }
-            sum += d;
-        }
-        digits[15] = (10 - sum % 10) % 10;
-        return string.Concat(digits);
     }
 }
