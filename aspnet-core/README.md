@@ -83,8 +83,15 @@ değişkenleriyle verilmelidir:
 | `CardSecurity__EncryptionKey` | Kart numarası şifreleme anahtarı (32 bayt, base64) |
 | `CardSecurity__HashKey` | Kart numarası parmak izi anahtarı (32 bayt, base64, diğerinden farklı) |
 
-Kart anahtarı üretmek için (PowerShell): `[Convert]::ToBase64String((1..32 | % { Get-Random -Max 256 }) -as [byte[]])`
-ya da Linux/macOS: `openssl rand -base64 32`. Kart anahtarları değiştirilirse mevcut kartlar
+Kart anahtarı üretmek için Linux/macOS'ta `openssl rand -base64 32`, PowerShell'de:
+
+```powershell
+$b = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+[Convert]::ToBase64String($b)
+```
+
+`Get-Random` kullanılmamalıdır; Windows PowerShell'de kriptografik olarak güvenli değildir. Kart anahtarları değiştirilirse mevcut kartlar
 bulunamaz; anahtarlar veritabanı yedeğinden ayrı, güvenli bir yerde saklanmalıdır.
 
 Sertifika üretmek için örnek:
