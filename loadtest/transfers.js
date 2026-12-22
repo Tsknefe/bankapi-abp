@@ -49,6 +49,7 @@ const spreadSeconds = parseDurationSeconds(DURATION);
 
 export const options = {
     setupTimeout: '120s',
+    summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)'],
     teardownTimeout: '120s',
     scenarios: {
         spread: {

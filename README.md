@@ -139,6 +139,25 @@ docker run --rm --network host -v "$PWD/loadtest:/loadtest" -w / grafana/k6 run 
 
 The override file lifts the per-user transfer rate limit, which would otherwise stop a single test user after a few requests.
 
+### What the load test found
+
+The first run exposed two real problems; the numbers below are from the same GitHub Actions runner (4 vCPU, API, PostgreSQL, Redis, RabbitMQ and k6 on one machine), default settings, before and after the fix:
+
+| | Before | After |
+|---|---|---|
+| Successful transfers | 143 | 3,899 |
+| Unexpected errors | 559 | 0 |
+| Transfer throughput | 1.4 / s | 39 / s |
+| Spread transfer latency p50 / p95 | 30.0 s / 33.2 s | 134 ms / 3.3 s |
+| Read latency p95 | 14.9 s | 89 ms |
+| Money conserved, reconciliation clean | yes | yes |
+
+1. **Stale account after the row lock (409s).** The transfer read the accounts before taking the locks. When it then ran `SELECT ... FOR UPDATE`, EF Core returned the instance it was already tracking instead of the fresh row, so a balance changed by another transfer in the meantime was overwritten with old values and the save failed on the `RowVersion` check. The lock helper now reloads an already tracked account once the row lock is held.
+2. **Connection held while waiting for a lock (stalls).** The request transaction opened before the distributed lock wait (up to 10 s), so under load the connection pool ran out and every endpoint, reads included, stopped for seconds. The transfer now does a short check without a transaction, waits for the locks, and only then opens a transaction; each retry gets a fresh transaction, which PostgreSQL requires after a deadlock.
+
+Correctness held in both runs: even before the fix no money was created or lost, because the `RowVersion` check rejected the stale writes.
+
+
 ## Security hardening
 
 These came out of a dedicated security review of the code base:
