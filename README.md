@@ -165,6 +165,7 @@ These came out of a dedicated security review of the code base:
 - **Permissions:** Admin-only endpoints such as event replay require an explicit permission. A default `customer` role is created for self-registered users. It has no money-creating permissions: initial balance, deposits and credit limits are staff-only.
 - **Input validation:** IBAN (ISO 13616 mod-97) and Turkish national ID number are validated. IBANs and card numbers are unique across the system. Card numbers are Luhn-checked and masked in admin and transaction lists.
 - **Production config guard:** Outside `Development` and `Test`, the app refuses to start with the development secrets committed to this repo (database password, encryption passphrase, RabbitMQ `guest`) or without a real signing certificate. Token requests need a registered `client_id`.
+- **Sign-in:** Outside local environments the password grant (username and password sent straight to `/connect/token`) is disabled; clients sign in with authorization code + PKCE through the login page. It can be switched explicitly with `AuthServer:AllowPasswordFlow`. API endpoints answer `401`/`403` with JSON instead of redirecting to an HTML error page.
 - **Dependencies:** `dotnet list package --vulnerable` reports no known vulnerabilities, and CI fails if one appears.
 
 ## Running locally
