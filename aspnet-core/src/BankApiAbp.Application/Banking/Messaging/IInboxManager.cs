@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 
 namespace BankApiAbp.Banking.Messaging;
@@ -16,6 +16,8 @@ public interface IInboxManager
     Task MarkProcessedAsync(Guid inboxMessageId);
 
     Task MarkFailedAsync(Guid inboxMessageId, string error, string? errorCode = null);
+
+    Task MarkDeadLetteredAsync(Guid inboxMessageId, string error, string? errorCode = null, string? reason = null);
 
     Task RequeueAsync(Guid inboxMessageId);
 }
