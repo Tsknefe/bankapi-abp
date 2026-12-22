@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using BankApiAbp.EntityFrameworkCore;
@@ -295,6 +295,39 @@ public class InboxManagerTests
         Assert.Null(updated.NextRetryTime);
         Assert.Null(updated.DeadLetterReason);
         Assert.Null(updated.DeadLetteredAt);
+    }
+
+    [Fact]
+    public async Task Worker_Dead_Letters_Message_Whose_Stored_Hash_Does_Not_Match_Payload()
+    {
+        await ClearInboxAsync();
+
+        // Kayıtlı hash, payload'un gerçek hash'iyle uyuşmuyor (bozulmuş / değiştirilmiş kayıt).
+        var corrupted = new InboxMessage(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "MoneyTransferredEto",
+            "TransferNotificationHandler",
+            payloadHash: "not-the-real-hash",
+            payloadJson: "{\"event\":\"money-transferred\"}");
+
+        await _inboxRepository.InsertAsync(corrupted, autoSave: true);
+
+        var worker = ServiceProvider.GetRequiredService<InboxProcessorWorker>();
+        var processBatch = typeof(InboxProcessorWorker).GetMethod(
+            "ProcessBatchAsync",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+
+        // Daha önce bu durumda tüm parti hata veriyordu ve mesaj her turda yeniden seçiliyordu.
+        await (Task)processBatch.Invoke(worker, new object[] { System.Threading.CancellationToken.None })!;
+
+        var reloaded = await _inboxRepository.GetAsync(corrupted.Id);
+        Assert.Equal(InboxMessageStatus.DeadLettered, reloaded.Status);
+
+        // Sonraki tur hata vermez ve mesajı yeniden seçmez.
+        await (Task)processBatch.Invoke(worker, new object[] { System.Threading.CancellationToken.None })!;
+        reloaded = await _inboxRepository.GetAsync(corrupted.Id);
+        Assert.Equal(InboxMessageStatus.DeadLettered, reloaded.Status);
     }
 
     private async Task ClearInboxAsync()
