@@ -89,6 +89,17 @@ public class BankApiAbpHttpApiHostModule : AbpModule
         var hostingEnvironment = context.Services.GetHostingEnvironment();
         var configuration = context.Services.GetConfiguration();
 
+        if (IsLocalEnvironment(hostingEnvironment) &&
+            configuration.GetValue<bool>("AuthServer:AllowInsecureHttp"))
+        {
+            // Sadece yerel ortamda (ör. docker compose ile http://localhost:8080) düz HTTP üzerinden
+            // token alınabilsin diye. Production'da bu ayar dikkate alınmaz.
+            PreConfigure<OpenIddictServerBuilder>(builder =>
+            {
+                builder.UseAspNetCore().DisableTransportSecurityRequirement();
+            });
+        }
+
         if (!IsLocalEnvironment(hostingEnvironment))
         {
             ProductionConfigurationGuard.Validate(configuration);
@@ -263,23 +274,24 @@ public class BankApiAbpHttpApiHostModule : AbpModule
     {
         var hostingEnvironment = context.Services.GetHostingEnvironment();
 
-        if (hostingEnvironment.IsDevelopment())
+        if (!hostingEnvironment.IsDevelopment())
+            return;
+
+        // Geliştirmede lokalizasyon json'ları vb. derlemeye gerek kalmadan diskten okunur.
+        // Yayınlanmış uygulamada (ör. Docker imajı) kaynak klasörleri yoktur; o zaman gömülü dosyalar kullanılır.
+        string SourceDir(string project) =>
+            Path.GetFullPath(Path.Combine(hostingEnvironment.ContentRootPath, "..", project));
+
+        if (!Directory.Exists(SourceDir("BankApiAbp.Domain.Shared")))
+            return;
+
+        Configure<AbpVirtualFileSystemOptions>(options =>
         {
-            Configure<AbpVirtualFileSystemOptions>(options =>
-            {
-                options.FileSets.ReplaceEmbeddedByPhysical<BankApiAbpDomainSharedModule>(
-                    Path.Combine(hostingEnvironment.ContentRootPath, $"..{Path.DirectorySeparatorChar}BankApiAbp.Domain.Shared"));
-
-                options.FileSets.ReplaceEmbeddedByPhysical<BankApiAbpDomainModule>(
-                    Path.Combine(hostingEnvironment.ContentRootPath, $"..{Path.DirectorySeparatorChar}BankApiAbp.Domain"));
-
-                options.FileSets.ReplaceEmbeddedByPhysical<BankApiAbpApplicationContractsModule>(
-                    Path.Combine(hostingEnvironment.ContentRootPath, $"..{Path.DirectorySeparatorChar}BankApiAbp.Application.Contracts"));
-
-                options.FileSets.ReplaceEmbeddedByPhysical<BankApiAbpApplicationModule>(
-                    Path.Combine(hostingEnvironment.ContentRootPath, $"..{Path.DirectorySeparatorChar}BankApiAbp.Application"));
-            });
-        }
+            options.FileSets.ReplaceEmbeddedByPhysical<BankApiAbpDomainSharedModule>(SourceDir("BankApiAbp.Domain.Shared"));
+            options.FileSets.ReplaceEmbeddedByPhysical<BankApiAbpDomainModule>(SourceDir("BankApiAbp.Domain"));
+            options.FileSets.ReplaceEmbeddedByPhysical<BankApiAbpApplicationContractsModule>(SourceDir("BankApiAbp.Application.Contracts"));
+            options.FileSets.ReplaceEmbeddedByPhysical<BankApiAbpApplicationModule>(SourceDir("BankApiAbp.Application"));
+        });
     }
 
     private void ConfigureConventionalControllers()
