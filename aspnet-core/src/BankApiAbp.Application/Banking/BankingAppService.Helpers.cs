@@ -23,14 +23,15 @@ public partial class BankingAppService
         return cardNo;
     }
 
+    // Kart numarası veritabanında açık tutulmaz; arama anahtarlı parmak izi ile yapılır.
+    private BankApiAbp.Cards.Security.ICardNumberProtector CardProtector =>
+        LazyServiceProvider.LazyGetRequiredService<BankApiAbp.Cards.Security.ICardNumberProtector>();
+
     private BankApiAbp.Banking.Security.CardCvvAttemptGuard CvvGuard =>
         LazyServiceProvider.LazyGetRequiredService<BankApiAbp.Banking.Security.CardCvvAttemptGuard>();
 
-    // Kart numarasının sadece son 4 hanesini gösterir (PCI DSS maskeleme).
-    private static string MaskCardNo(string? cardNo)
-        => string.IsNullOrEmpty(cardNo) || cardNo.Length < 4
-            ? "****"
-            : new string('*', cardNo.Length - 4) + cardNo[^4..];
+    // Kartın yalnızca son 4 hanesi saklanır ve gösterilir (PCI DSS maskeleme).
+    private static string MaskLast4(string last4) => "**** **** **** " + last4;
 
     // Personel izni olmadan açılan kredi kartlarına verilen limit.
     private const decimal DefaultCreditCardLimit = 10_000m;
@@ -109,7 +110,7 @@ public partial class BankingAppService
     {
         var userId = CurrentUserIdOrThrow();
 
-        var card = await _debitCards.FirstOrDefaultAsync(x => x.CardNo == cardNo);
+        var card = await _debitCards.FirstOrDefaultAsync(x => x.CardNumberFingerprint == CardProtector.Fingerprint(cardNo));
         if (card == null) throw new UserFriendlyException("Debit card not found.");
 
         var acc = await _accounts.FindAsync(card.AccountId);
@@ -128,7 +129,7 @@ public partial class BankingAppService
     {
         var userId = CurrentUserIdOrThrow();
 
-        var card = await _creditCards.FirstOrDefaultAsync(x => x.CardNo == cardNo);
+        var card = await _creditCards.FirstOrDefaultAsync(x => x.CardNumberFingerprint == CardProtector.Fingerprint(cardNo));
         if (card == null) throw new UserFriendlyException("Credit card not found.");
 
         var cust = await _customers.FindAsync(card.CustomerId);

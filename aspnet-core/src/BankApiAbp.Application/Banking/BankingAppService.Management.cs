@@ -73,7 +73,7 @@ public partial class BankingAppService
                 Id = t.Id,
                 OwnerType = "DebitCard",
                 Iban = null,
-                CardNo = dc.CardNo,
+                CardNo = dc.Last4,
                 CustomerName = c.Name,
                 TxType = (int)t.TxType,
                 Amount = t.Amount,
@@ -90,7 +90,7 @@ public partial class BankingAppService
                 Id = t.Id,
                 OwnerType = "CreditCard",
                 Iban = null,
-                CardNo = cc.CardNo,
+                CardNo = cc.Last4,
                 CustomerName = c.Name,
                 TxType = (int)t.TxType,
                 Amount = t.Amount,
@@ -105,7 +105,7 @@ public partial class BankingAppService
         );
 
         foreach (var r in recent)
-            r.CardNo = r.CardNo == null ? null : MaskCardNo(r.CardNo);
+            r.CardNo = r.CardNo == null ? null : MaskLast4(r.CardNo);
 
         return new BankingSummaryDto
         {

@@ -48,6 +48,14 @@ public static class ProductionConfigurationGuard
                 problems.Add($"PaymentWebhooks:Providers:{provider.Key}:Secret geliştirme değerinde ya da 32 karakterden kısa.");
         }
 
+        if (configuration["CardSecurity:EncryptionKey"] is not { Length: > 0 } cardKey ||
+            cardKey == BankApiAbp.Cards.Security.CardSecurityOptions.DevelopmentEncryptionKey)
+            problems.Add("CardSecurity:EncryptionKey tanımlı değil ya da geliştirme anahtarı.");
+
+        if (configuration["CardSecurity:HashKey"] is not { Length: > 0 } cardHashKey ||
+            cardHashKey == BankApiAbp.Cards.Security.CardSecurityOptions.DevelopmentHashKey)
+            problems.Add("CardSecurity:HashKey tanımlı değil ya da geliştirme anahtarı.");
+
         if (problems.Count > 0)
         {
             throw new InvalidOperationException(

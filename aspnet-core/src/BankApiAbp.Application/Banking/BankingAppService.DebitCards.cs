@@ -29,13 +29,13 @@ public partial class BankingAppService
         // Kart numarası sistem genelinde tekil olmalı. Sadece kullanıcı bazında
         // kontrol edilirse kart numarasıyla yapılan aramalar başka kullanıcının
         // kartını bulabilir.
-        if (await _debitCards.AnyAsync(x => x.CardNo == cardNo))
+        if (await _debitCards.AnyAsync(x => x.CardNumberFingerprint == CardProtector.Fingerprint(cardNo)))
             throw new UserFriendlyException("Bu debit kart numarası zaten mevcut.");
 
         var card = new DebitCard(
             GuidGenerator.Create(),
             input.AccountId,
-            cardNo,
+            CardProtector.Protect(cardNo),
             input.ExpireAt,
             input.Cvv
         );
@@ -55,7 +55,7 @@ public partial class BankingAppService
         var key = GetIdempotencyKeyOrThrow(operation);
 
         var cardNo = NormalizeCardNo(input.CardNo);
-        var requestHash = BuildRequestHash(cardNo, input.Amount, input.Description /*, input.Cvv*/);
+        var requestHash = BuildRequestHash(CardProtector.Fingerprint(cardNo), input.Amount, input.Description /*, input.Cvv*/);
 
         var (isDuplicate, record) = await _idem.TryBeginAsync(userId, operation, key, requestHash);
 
@@ -184,7 +184,7 @@ public partial class BankingAppService
 
         return new CardSpendSummaryDto
         {
-            CardNo = card.CardNo,
+            CardNo = card.MaskedCardNumber,
             Today = todayStart,
             TodaySpend = todaySpend,
             MonthStart = monthStart,
@@ -214,11 +214,11 @@ public partial class BankingAppService
         if (!string.IsNullOrWhiteSpace(input.CardNo))
         {
             var cn = NormalizeCardNo(input.CardNo);
-            q = q.Where(dc => dc.CardNo == cn);
+            q = q.Where(dc => dc.CardNumberFingerprint == CardProtector.Fingerprint(cn));
         }
 
         var total = await AsyncExecuter.CountAsync(q);
-        q = q.OrderBy(x => x.CardNo);
+        q = q.OrderBy(x => x.CreationTime);
 
         var items = await AsyncExecuter.ToListAsync(q.Skip(input.SkipCount).Take(input.MaxResultCount));
 
@@ -228,7 +228,8 @@ public partial class BankingAppService
             {
                 Id = dc.Id,
                 AccountId = dc.AccountId,
-                CardNo = dc.CardNo,
+                CardNo = dc.MaskedCardNumber,
+                CardToken = dc.CardToken,
                 ExpireAt = dc.ExpireAt,
                 DailyLimit = dc.DailyLimit,
                 IsActive = dc.IsActive
@@ -248,12 +249,12 @@ public partial class BankingAppService
         if (!string.IsNullOrWhiteSpace(input.CardNo))
         {
             var cn = NormalizeCardNo(input.CardNo);
-            q = q.Where(dc => dc.CardNo == cn);
+            q = q.Where(dc => dc.CardNumberFingerprint == CardProtector.Fingerprint(cn));
         }
 
         var total = await AsyncExecuter.CountAsync(q);
 
-        q = q.OrderBy(x => x.CardNo);
+        q = q.OrderBy(x => x.CreationTime);
 
         var items = await AsyncExecuter.ToListAsync(
             q.Skip(input.SkipCount).Take(input.MaxResultCount)
@@ -265,7 +266,8 @@ public partial class BankingAppService
             {
                 Id = dc.Id,
                 AccountId = dc.AccountId,
-                CardNo = MaskCardNo(dc.CardNo),
+                CardNo = dc.MaskedCardNumber,
+                CardToken = dc.CardToken,
                 ExpireAt = dc.ExpireAt,
                 DailyLimit = dc.DailyLimit,
                 IsActive = dc.IsActive

@@ -24,6 +24,7 @@ public class BankingTestDataSeedContributor : IDataSeedContributor, ITransientDe
     private readonly ILogger<BankingTestDataSeedContributor> _logger;
     private readonly IRepository<CreditCard, Guid> _creditCardRepository;
     private readonly IRepository<DebitCard, Guid> _debitCardRepository;
+    private readonly BankApiAbp.Cards.Security.ICardNumberProtector _cardNumberProtector;
 
     public BankingTestDataSeedContributor(
         IIdentityUserRepository userRepository,
@@ -33,8 +34,10 @@ public class BankingTestDataSeedContributor : IDataSeedContributor, ITransientDe
         IRepository<Account, Guid> accountRepository,
         ILogger<BankingTestDataSeedContributor> logger,
         IRepository<CreditCard, Guid> creditCardRepository,
-        IRepository<DebitCard, Guid> debitCardRepository)
+        IRepository<DebitCard, Guid> debitCardRepository,
+        BankApiAbp.Cards.Security.ICardNumberProtector cardNumberProtector)
     {
+        _cardNumberProtector = cardNumberProtector;
         _userRepository = userRepository;
         _userManager = userManager;
         _roleRepository = roleRepository;
@@ -246,7 +249,9 @@ public class BankingTestDataSeedContributor : IDataSeedContributor, ITransientDe
     string cvv,
     decimal limit)
     {
-        var existing = await _creditCardRepository.FirstOrDefaultAsync(x => x.CardNo == cardNo);
+        var fingerprint = _cardNumberProtector.Fingerprint(cardNo);
+        var existing = await _creditCardRepository.FirstOrDefaultAsync(x =>
+            x.CardNumberFingerprint == fingerprint || x.LegacyCardNo == cardNo);
         if (existing != null)
         {
             return;
@@ -255,7 +260,7 @@ public class BankingTestDataSeedContributor : IDataSeedContributor, ITransientDe
         var card = new CreditCard(
             Guid.NewGuid(),
             customerId,
-            cardNo,
+            _cardNumberProtector.Protect(cardNo),
             expireAt,
             cvv,
             limit
@@ -263,7 +268,7 @@ public class BankingTestDataSeedContributor : IDataSeedContributor, ITransientDe
 
         await _creditCardRepository.InsertAsync(card, autoSave: true);
 
-        _logger.LogInformation("Test credit card created: {CardNo}", cardNo);
+        _logger.LogInformation("Test credit card created: **** {Last4}", cardNo[^4..]);
     }
 
     private async Task EnsureDebitCardAsync(
@@ -273,7 +278,9 @@ public class BankingTestDataSeedContributor : IDataSeedContributor, ITransientDe
         string cvv,
         decimal dailyLimit)
     {
-        var existing = await _debitCardRepository.FirstOrDefaultAsync(x => x.CardNo == cardNo);
+        var fingerprint = _cardNumberProtector.Fingerprint(cardNo);
+        var existing = await _debitCardRepository.FirstOrDefaultAsync(x =>
+            x.CardNumberFingerprint == fingerprint || x.LegacyCardNo == cardNo);
         if (existing != null)
         {
             return;
@@ -282,7 +289,7 @@ public class BankingTestDataSeedContributor : IDataSeedContributor, ITransientDe
         var card = new DebitCard(
             Guid.NewGuid(),
             accountId,
-            cardNo,
+            _cardNumberProtector.Protect(cardNo),
             expireAt,
             cvv,
             dailyLimit
@@ -290,6 +297,6 @@ public class BankingTestDataSeedContributor : IDataSeedContributor, ITransientDe
 
         await _debitCardRepository.InsertAsync(card, autoSave: true);
 
-        _logger.LogInformation("Test debit card created: {CardNo}", cardNo);
+        _logger.LogInformation("Test debit card created: **** {Last4}", cardNo[^4..]);
     }
 }

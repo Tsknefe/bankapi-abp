@@ -8,7 +8,17 @@ namespace BankApiAbp.Cards;
 public class CreditCard : FullAuditedAggregateRoot<Guid>
 {
     public Guid CustomerId { get; private set; }
-    public string CardNo { get; private set; } = default!;
+    // Kart numarası açık saklanmaz (bkz. CardNumberProtector).
+    public string CardNumberFingerprint { get; private set; } = default!;
+    public string CardNumberEncrypted { get; private set; } = default!;
+    public string Last4 { get; private set; } = default!;
+    public string CardToken { get; private set; } = default!;
+
+    /// <summary>
+    /// Eski sürümlerden kalan açık kart numarası ("CardNo" sütunu). DbMigrator bunu korumalı
+    /// alanlara taşıyıp boşaltır; yeni kartlarda her zaman null'dır. Bir sonraki sürümde kaldırılacak.
+    /// </summary>
+    public string? LegacyCardNo { get; private set; }
     public DateTime ExpireAt { get; private set; }
     public string CvvHash { get; private set; } = default!;
     public decimal Limit { get; private set; }
@@ -20,11 +30,11 @@ public class CreditCard : FullAuditedAggregateRoot<Guid>
 
     private CreditCard() { }
 
-    public CreditCard(Guid id, Guid customerId, string cardNo, DateTime expireAt, string cvv, decimal limit)
+    public CreditCard(Guid id, Guid customerId, BankApiAbp.Cards.Security.ProtectedCardNumber cardNumber, DateTime expireAt, string cvv, decimal limit)
         : base(id)
     {
         CustomerId = customerId;
-        CardNo = cardNo;
+        ApplyProtectedCardNumber(cardNumber);
         ExpireAt = expireAt;
         CvvHash = BCrypt.Net.BCrypt.HashPassword(cvv);
         Limit = limit;
@@ -46,6 +56,17 @@ public class CreditCard : FullAuditedAggregateRoot<Guid>
         if (amount > CurrentDebt) amount = CurrentDebt;
         CurrentDebt -= amount;
     }
+
+    public void ApplyProtectedCardNumber(BankApiAbp.Cards.Security.ProtectedCardNumber protectedNumber)
+    {
+        CardNumberFingerprint = protectedNumber.Fingerprint;
+        CardNumberEncrypted = protectedNumber.Encrypted;
+        Last4 = protectedNumber.Last4;
+        CardToken = protectedNumber.Token;
+        LegacyCardNo = null;
+    }
+
+    public string MaskedCardNumber => "**** **** **** " + Last4;
 
     public void Deactivate() => IsActive = false;
     public void Activate() => IsActive = true;

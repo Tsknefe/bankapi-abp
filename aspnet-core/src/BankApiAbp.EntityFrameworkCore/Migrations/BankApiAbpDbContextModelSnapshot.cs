@@ -313,10 +313,17 @@ namespace BankApiAbp.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("CardNo")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
+                    b.Property<string>("CardNumberEncrypted")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("CardNumberFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("CardToken")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
@@ -369,6 +376,10 @@ namespace BankApiAbp.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("IsDeleted");
 
+                    b.Property<string>("Last4")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
                     b.Property<DateTime?>("LastModificationTime")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("LastModificationTime");
@@ -376,6 +387,11 @@ namespace BankApiAbp.Migrations
                     b.Property<Guid?>("LastModifierId")
                         .HasColumnType("uuid")
                         .HasColumnName("LastModifierId");
+
+                    b.Property<string>("LegacyCardNo")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("CardNo");
 
                     b.Property<decimal>("Limit")
                         .HasColumnType("numeric(18,2)");
@@ -387,7 +403,10 @@ namespace BankApiAbp.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CardNo")
+                    b.HasIndex("CardNumberFingerprint")
+                        .IsUnique();
+
+                    b.HasIndex("CardToken")
                         .IsUnique();
 
                     b.HasIndex("CustomerId");
@@ -403,10 +422,17 @@ namespace BankApiAbp.Migrations
                     b.Property<Guid>("AccountId")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("CardNo")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
+                    b.Property<string>("CardNumberEncrypted")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("CardNumberFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("CardToken")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
@@ -456,6 +482,10 @@ namespace BankApiAbp.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("IsDeleted");
 
+                    b.Property<string>("Last4")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
                     b.Property<DateTime?>("LastModificationTime")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("LastModificationTime");
@@ -463,6 +493,11 @@ namespace BankApiAbp.Migrations
                     b.Property<Guid?>("LastModifierId")
                         .HasColumnType("uuid")
                         .HasColumnName("LastModifierId");
+
+                    b.Property<string>("LegacyCardNo")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("CardNo");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -473,7 +508,10 @@ namespace BankApiAbp.Migrations
 
                     b.HasIndex("AccountId");
 
-                    b.HasIndex("CardNo")
+                    b.HasIndex("CardNumberFingerprint")
+                        .IsUnique();
+
+                    b.HasIndex("CardToken")
                         .IsUnique();
 
                     b.ToTable("DebitCards", (string)null);
