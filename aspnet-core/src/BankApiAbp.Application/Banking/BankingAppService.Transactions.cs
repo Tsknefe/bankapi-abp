@@ -111,14 +111,14 @@ public partial class BankingAppService
             join a in accountsQ on dc.AccountId equals a.Id
             join c in customersQ on a.CustomerId equals c.Id
             where c.UserId == userId
-            select new { t, OwnerType = "DebitCard", Iban = (string?)null, CardNo = dc.CardNo, CustomerName = c.Name };
+            select new { t, OwnerType = "DebitCard", Iban = (string?)null, CardNo = dc.Last4, CustomerName = c.Name };
 
         var qCc =
             from t in txQ
             join cc in creditCardsQ on t.CreditCardId equals cc.Id
             join c in customersQ on cc.CustomerId equals c.Id
             where c.UserId == userId
-            select new { t, OwnerType = "CreditCard", Iban = (string?)null, CardNo = cc.CardNo, CustomerName = c.Name };
+            select new { t, OwnerType = "CreditCard", Iban = (string?)null, CardNo = cc.Last4, CustomerName = c.Name };
 
         var q = qAcc.Concat(qDc).Concat(qCc);
 
@@ -164,7 +164,7 @@ public partial class BankingAppService
                 CreditCardId = x.t.CreditCardId,
 
                 Iban = x.Iban,
-                CardNo = x.CardNo == null ? null : MaskCardNo(x.CardNo),
+                CardNo = x.CardNo == null ? null : MaskLast4(x.CardNo),
                 CustomerName = x.CustomerName,
 
                 TxType = (int)x.t.TxType,

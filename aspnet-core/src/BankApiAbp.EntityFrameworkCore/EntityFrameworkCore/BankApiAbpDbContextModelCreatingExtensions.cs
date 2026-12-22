@@ -46,13 +46,22 @@ public static class BankApiAbpDbContextModelCreatingExtensions
             b.ToTable("DebitCards");
             b.ConfigureByConvention();
 
-            b.Property(x => x.CardNo).IsRequired().HasMaxLength(16);
+            // Geçiş sürümü: mevcut kartlar DbMigrator ile korumalı alanlara taşınana kadar yeni
+            // sütunlar veritabanında boş olabilir (PostgreSQL'de benzersiz index birden çok NULL'a
+            // izin verir). Taşıma tamamlandıktan sonraki sürümde zorunlu yapılıp "CardNo" kaldırılacak.
+            b.Property(x => x.LegacyCardNo).HasColumnName("CardNo").HasMaxLength(16);
+            b.Property(x => x.CardNumberFingerprint).IsRequired(false).HasMaxLength(64);
+            b.Property(x => x.CardNumberEncrypted).IsRequired(false).HasMaxLength(256);
+            b.Property(x => x.Last4).IsRequired(false).HasMaxLength(4);
+            b.Property(x => x.CardToken).IsRequired(false).HasMaxLength(32);
+            b.Ignore(x => x.MaskedCardNumber);
             b.Property(x => x.CvvHash).IsRequired().HasMaxLength(500);
             b.Property(x => x.RowVersion)
                 .IsRowVersion()
                 .IsRequired(false);
 
-            b.HasIndex(x => x.CardNo).IsUnique();
+            b.HasIndex(x => x.CardNumberFingerprint).IsUnique();
+            b.HasIndex(x => x.CardToken).IsUnique();
 
             b.HasOne<Account>()
                 .WithMany()
@@ -65,7 +74,15 @@ public static class BankApiAbpDbContextModelCreatingExtensions
             b.ToTable("CreditCards");
             b.ConfigureByConvention();
 
-            b.Property(x => x.CardNo).IsRequired().HasMaxLength(16);
+            // Geçiş sürümü: mevcut kartlar DbMigrator ile korumalı alanlara taşınana kadar yeni
+            // sütunlar veritabanında boş olabilir (PostgreSQL'de benzersiz index birden çok NULL'a
+            // izin verir). Taşıma tamamlandıktan sonraki sürümde zorunlu yapılıp "CardNo" kaldırılacak.
+            b.Property(x => x.LegacyCardNo).HasColumnName("CardNo").HasMaxLength(16);
+            b.Property(x => x.CardNumberFingerprint).IsRequired(false).HasMaxLength(64);
+            b.Property(x => x.CardNumberEncrypted).IsRequired(false).HasMaxLength(256);
+            b.Property(x => x.Last4).IsRequired(false).HasMaxLength(4);
+            b.Property(x => x.CardToken).IsRequired(false).HasMaxLength(32);
+            b.Ignore(x => x.MaskedCardNumber);
             b.Property(x => x.CvvHash)
                 .HasMaxLength(500)
                 .IsRequired();
@@ -76,7 +93,8 @@ public static class BankApiAbpDbContextModelCreatingExtensions
                 .IsRowVersion()
                 .IsRequired(false);
 
-            b.HasIndex(x => x.CardNo).IsUnique();
+            b.HasIndex(x => x.CardNumberFingerprint).IsUnique();
+            b.HasIndex(x => x.CardToken).IsUnique();
 
             b.HasOne<Customer>()
                 .WithMany()

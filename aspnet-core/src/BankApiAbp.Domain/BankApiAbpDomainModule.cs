@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using BankApiAbp.MultiTenancy;
 using Volo.Abp.AuditLogging;
@@ -34,6 +35,9 @@ public class BankApiAbpDomainModule : AbpModule
 {
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
+        Configure<BankApiAbp.Cards.Security.CardSecurityOptions>(
+            context.Services.GetConfiguration().GetSection(BankApiAbp.Cards.Security.CardSecurityOptions.SectionName));
+
         Configure<AbpLocalizationOptions>(options =>
         {
             options.Languages.Add(new LanguageInfo("ar", "ar", "العربية"));

@@ -25,6 +25,15 @@ public class BankApiAbpEntityFrameworkCoreTestModule : AbpModule
 
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
+        // appsettings'i olmayan test projeleri için geliştirme kart anahtarları.
+        context.Services.PostConfigure<BankApiAbp.Cards.Security.CardSecurityOptions>(options =>
+        {
+            if (string.IsNullOrEmpty(options.EncryptionKey))
+                options.EncryptionKey = BankApiAbp.Cards.Security.CardSecurityOptions.DevelopmentEncryptionKey;
+            if (string.IsNullOrEmpty(options.HashKey))
+                options.HashKey = BankApiAbp.Cards.Security.CardSecurityOptions.DevelopmentHashKey;
+        });
+
         Configure<FeatureManagementOptions>(options =>
         {
             options.SaveStaticFeaturesToDatabase = false;

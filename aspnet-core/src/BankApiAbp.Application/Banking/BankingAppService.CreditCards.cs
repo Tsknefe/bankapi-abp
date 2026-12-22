@@ -26,7 +26,7 @@ public partial class BankingAppService
         ValidateNewCard(cardNo, input.ExpireAt, input.Cvv);
         _ = await GetCustomerOwnedAsync(input.CustomerId);
 
-        if (await _creditCards.AnyAsync(x => x.CardNo == cardNo))
+        if (await _creditCards.AnyAsync(x => x.CardNumberFingerprint == CardProtector.Fingerprint(cardNo)))
             throw new UserFriendlyException("Bu kredi kart numarası zaten mevcut.");
 
         // Kredi limiti bankanın verdiği borçtur; müşteri kendi limitini belirleyemez.
@@ -37,7 +37,7 @@ public partial class BankingAppService
         var card = new CreditCard(
             GuidGenerator.Create(),
             input.CustomerId,
-            cardNo,
+            CardProtector.Protect(cardNo),
             input.ExpireAt,
             input.Cvv,
             limit
@@ -58,7 +58,7 @@ public partial class BankingAppService
         var key = GetIdempotencyKeyOrThrow(operation);
 
         var cardNo = NormalizeCardNo(input.CardNo);
-        var requestHash = BuildRequestHash(cardNo, input.Amount, input.Description);
+        var requestHash = BuildRequestHash(CardProtector.Fingerprint(cardNo), input.Amount, input.Description);
         // CVV bilerek hash'e katılmıyor: salt'sız SHA256 içinde 3-4 haneli CVV
         // kaba kuvvetle geri bulunabilir ve idempotency tablosunda saklanır.
 
@@ -137,7 +137,7 @@ public partial class BankingAppService
         var key = GetIdempotencyKeyOrThrow(operation);
 
         var cardNo = NormalizeCardNo(input.CardNo);
-        var requestHash = BuildRequestHash(cardNo, input.AccountId, input.Amount, input.Description /*, input.Cvv*/);
+        var requestHash = BuildRequestHash(CardProtector.Fingerprint(cardNo), input.AccountId, input.Amount, input.Description /*, input.Cvv*/);
 
         var (isDuplicate, record) = await _idem.TryBeginAsync(userId, operation, key, requestHash);
 
@@ -245,7 +245,7 @@ public partial class BankingAppService
         {
             Id = card.Id,
             CustomerId = card.CustomerId,
-            CardNo = card.CardNo,
+            CardNo = card.MaskedCardNumber,
             ExpireAt = card.ExpireAt,
             Limit = card.Limit,
             CurrentDebt = card.CurrentDebt,
@@ -280,7 +280,7 @@ public partial class BankingAppService
 
         return new CardSpendSummaryDto
         {
-            CardNo = card.CardNo,
+            CardNo = card.MaskedCardNumber,
             Today = todayStart,
             TodaySpend = todaySpend,
             MonthStart = monthStart,
@@ -308,11 +308,11 @@ public partial class BankingAppService
         if (!string.IsNullOrWhiteSpace(input.CardNo))
         {
             var cn = NormalizeCardNo(input.CardNo);
-            q = q.Where(cc => cc.CardNo == cn);
+            q = q.Where(cc => cc.CardNumberFingerprint == CardProtector.Fingerprint(cn));
         }
 
         var total = await AsyncExecuter.CountAsync(q);
-        q = q.OrderBy(x => x.CardNo);
+        q = q.OrderBy(x => x.CreationTime);
 
         var items = await AsyncExecuter.ToListAsync(q.Skip(input.SkipCount).Take(input.MaxResultCount));
 
@@ -322,7 +322,8 @@ public partial class BankingAppService
             {
                 Id = cc.Id,
                 CustomerId = cc.CustomerId,
-                CardNo = cc.CardNo,
+                CardNo = cc.MaskedCardNumber,
+                CardToken = cc.CardToken,
                 ExpireAt = cc.ExpireAt,
                 Limit = cc.Limit,
                 CurrentDebt = cc.CurrentDebt,
@@ -343,12 +344,12 @@ public partial class BankingAppService
         if (!string.IsNullOrWhiteSpace(input.CardNo))
         {
             var cn = NormalizeCardNo(input.CardNo);
-            q = q.Where(cc => cc.CardNo == cn);
+            q = q.Where(cc => cc.CardNumberFingerprint == CardProtector.Fingerprint(cn));
         }
 
         var total = await AsyncExecuter.CountAsync(q);
 
-        q = q.OrderBy(x => x.CardNo);
+        q = q.OrderBy(x => x.CreationTime);
 
         var items = await AsyncExecuter.ToListAsync(
             q.Skip(input.SkipCount).Take(input.MaxResultCount)
@@ -360,7 +361,8 @@ public partial class BankingAppService
             {
                 Id = cc.Id,
                 CustomerId = cc.CustomerId,
-                CardNo = MaskCardNo(cc.CardNo),
+                CardNo = cc.MaskedCardNumber,
+                CardToken = cc.CardToken,
                 ExpireAt = cc.ExpireAt,
                 Limit = cc.Limit,
                 CurrentDebt = cc.CurrentDebt,
